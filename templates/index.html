@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Brush & Beam Painting</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="hero">
+    <nav>
+      <h1>Brush & Beam Painting</h1>
+      <a href="#contact">Free Estimate</a>
+    </nav>
+    <div class="hero-content">
+      <h2>Professional Residential & Commercial Painting</h2>
+      <p>Clean work, clear communication, and long-lasting finishes.</p>
+      <a class="button" href="#contact">Request a Quote</a>
+    </div>
+  </header>
+
+  <main>
+    <section id="services" class="card">
+      <h3>Our Services</h3>
+      <ul id="service-list"></ul>
+    </section>
+
+    <section id="about" class="card">
+      <h3>Why Homeowners Choose Us</h3>
+      <p>Licensed and insured crew with 12+ years of painting experience. We protect your home and leave every project spotless.</p>
+    </section>
+
+    <section id="contact" class="card">
+      <h3>Get a Free Estimate</h3>
+      <form id="contact-form">
+        <label>Name <input type="text" name="name" required /></label>
+        <label>Email <input type="email" name="email" required /></label>
+        <label>Phone <input type="tel" name="phone" /></label>
+        <label>Project Type
+          <select name="project_type" required>
+            <option value="">Select one</option>
+            <option>Interior Painting</option>
+            <option>Exterior Painting</option>
+            <option>Commercial Painting</option>
+            <option>Cabinet Refinishing</option>
+          </select>
+        </label>
+        <label>Project Details
+          <textarea name="message" rows="4" required></textarea>
+        </label>
+        <button type="submit">Submit Request</button>
+      </form>
+      <p id="form-status" role="status"></p>
+    </section>
+  </main>
+
+  <footer>
+    <p>© <span id="year"></span> Brush & Beam Painting. All rights reserved.</p>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
