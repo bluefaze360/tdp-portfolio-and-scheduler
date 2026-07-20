@@ -42,7 +42,11 @@ def contact():
     payload = request.get_json(silent=True) or {}
     required_fields = ["name", "email", "project_type", "message"]
 
-    missing = [field for field in required_fields if not payload.get(field)]
+    missing = [
+        field
+        for field in required_fields
+        if not isinstance(payload.get(field), str) or not payload.get(field).strip()
+    ]
     if missing:
         return (
             jsonify(
@@ -60,20 +64,18 @@ def contact():
                 """
                 INSERT INTO leads (name, email, phone, project_type, message)
                 VALUES (%s, %s, %s, %s, %s)
-                RETURNING id
                 """,
                 (
-                    payload["name"],
-                    payload["email"],
-                    payload.get("phone"),
-                    payload["project_type"],
-                    payload["message"],
+                    payload["name"].strip(),
+                    payload["email"].strip(),
+                    payload.get("phone", "").strip() or None,
+                    payload["project_type"].strip(),
+                    payload["message"].strip(),
                 ),
             )
-            lead_id = cur.fetchone()[0]
         conn.commit()
 
-    return jsonify({"message": "Thanks! We will contact you soon.", "lead_id": lead_id}), 201
+    return jsonify({"message": "Thanks! We will contact you soon."}), 201
 
 
 @app.route("/api/services")

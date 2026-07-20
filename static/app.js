@@ -1,13 +1,20 @@
 async function loadServices() {
-  const response = await fetch('/api/services');
-  const services = await response.json();
   const serviceList = document.getElementById('service-list');
+  try {
+    const response = await fetch('/api/services');
+    if (!response.ok) {
+      throw new Error('Could not load services');
+    }
 
-  services.forEach((service) => {
-    const item = document.createElement('li');
-    item.textContent = service;
-    serviceList.appendChild(item);
-  });
+    const services = await response.json();
+    services.forEach((service) => {
+      const item = document.createElement('li');
+      item.textContent = service;
+      serviceList.appendChild(item);
+    });
+  } catch (error) {
+    serviceList.innerHTML = '<li>Services are temporarily unavailable.</li>';
+  }
 }
 
 async function submitContactForm(event) {
@@ -23,21 +30,25 @@ async function submitContactForm(event) {
     message: form.message.value.trim(),
   };
 
-  const response = await fetch('/api/contact', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
+  try {
+    const response = await fetch('/api/contact', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
 
-  const data = await response.json();
+    const data = await response.json();
 
-  if (!response.ok) {
-    status.textContent = data.error || 'Could not submit request.';
-    return;
+    if (!response.ok) {
+      status.textContent = data.error || 'Could not submit request.';
+      return;
+    }
+
+    status.textContent = data.message;
+    form.reset();
+  } catch (error) {
+    status.textContent = 'Network error. Please try again.';
   }
-
-  status.textContent = `${data.message} Reference #${data.lead_id}`;
-  form.reset();
 }
 
 document.getElementById('contact-form').addEventListener('submit', submitContactForm);

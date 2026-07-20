@@ -77,8 +77,26 @@ class AppTestCase(unittest.TestCase):
 
         self.assertEqual(response.status_code, 201)
         body = response.get_json()
-        self.assertEqual(body['lead_id'], 42)
+        self.assertEqual(body['message'], 'Thanks! We will contact you soon.')
         self.assertTrue(fake_conn.committed)
+        self.assertEqual(len(fake_conn.cursor_obj.queries), 1)
+        _, params = fake_conn.cursor_obj.queries[0]
+        self.assertEqual(params[0], 'Alex')
+        self.assertEqual(params[1], 'alex@example.com')
+
+    def test_contact_rejects_whitespace_fields(self):
+        response = self.client.post(
+            '/api/contact',
+            json={
+                'name': '   ',
+                'email': '   ',
+                'project_type': 'Interior Painting',
+                'message': 'Paint hallway',
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('name', response.get_json()['missing'])
+        self.assertIn('email', response.get_json()['missing'])
 
 
 if __name__ == '__main__':
