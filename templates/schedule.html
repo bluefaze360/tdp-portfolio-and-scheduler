@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Schedule | Brush & Beam Painting</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="hero hero-compact">
+    <nav>
+      <h1>Brush & Beam Painting</h1>
+      <div class="nav-links">
+        <a href="/">Home</a>
+        <a href="/portfolio">Portfolio</a>
+        <a href="/schedule" class="active">Schedule</a>
+      </div>
+    </nav>
+    <div class="hero-content">
+      <h2>Book a Free Estimate</h2>
+      <p>Pick a date and time that works for you. We'll confirm shortly after.</p>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <form id="schedule-form">
+        <label>Name <input type="text" name="name" required /></label>
+        <label>Email <input type="email" name="email" required /></label>
+        <label>Phone <input type="tel" name="phone" /></label>
+        <label>Project Type
+          <select name="project_type" required>
+            <option value="">Select one</option>
+            <option>Interior Painting</option>
+            <option>Exterior Painting</option>
+            <option>Commercial Painting</option>
+            <option>Cabinet Refinishing</option>
+          </select>
+        </label>
+        <label>Date <input type="date" name="date" id="appointment-date" required /></label>
+        <label>Time
+          <select name="time" id="appointment-time" required>
+            <option value="">Select a date first</option>
+          </select>
+        </label>
+        <label>Notes
+          <textarea name="notes" rows="3"></textarea>
+        </label>
+        <button type="submit">Request Appointment</button>
+      </form>
+      <p id="schedule-status" role="status"></p>
+    </section>
+  </main>
+
+  <footer>
+    <p>© <span id="year"></span> Brush & Beam Painting. All rights reserved.</p>
+  </footer>
+
+  <script src="/static/schedule.js"></script>
+</body>
+</html>
