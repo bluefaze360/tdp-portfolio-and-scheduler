@@ -1,49 +1,15 @@
+import os
 import unittest
 from unittest.mock import patch
 
-from app import app
+from app import create_app, database_url_from_env
+from catalog import SERVICES
+from models import Lead
+
+from helpers import DatabaseTestCase
 
 
-class FakeCursor:
-    def __init__(self):
-        self.queries = []
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, exc_type, exc, tb):
-        return False
-
-    def execute(self, query, params):
-        self.queries.append((query, params))
-
-    def fetchone(self):
-        return [42]
-
-
-class FakeConn:
-    def __init__(self):
-        self.cursor_obj = FakeCursor()
-        self.committed = False
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, exc_type, exc, tb):
-        return False
-
-    def cursor(self):
-        return self.cursor_obj
-
-    def commit(self):
-        self.committed = True
-
-
-class AppTestCase(unittest.TestCase):
-    def setUp(self):
-        app.testing = True
-        self.client = app.test_client()
-
+class AppTestCase(DatabaseTestCase):
     def test_homepage_renders(self):
         response = self.client.get('/')
         self.assertEqual(response.status_code, 200)
@@ -59,11 +25,7 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn('missing', response.get_json())
 
-    @patch('app.get_db_connection')
-    def test_contact_success(self, mock_get_conn):
-        fake_conn = FakeConn()
-        mock_get_conn.return_value = fake_conn
-
+    def test_contact_success(self):
         response = self.client.post(
             '/api/contact',
             json={
@@ -78,11 +40,10 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 201)
         body = response.get_json()
         self.assertEqual(body['message'], 'Thanks! We will contact you soon.')
-        self.assertTrue(fake_conn.committed)
-        self.assertEqual(len(fake_conn.cursor_obj.queries), 1)
-        _, params = fake_conn.cursor_obj.queries[0]
-        self.assertEqual(params[0], 'Alex')
-        self.assertEqual(params[1], 'alex@example.com')
+        leads = Lead.query.all()
+        self.assertEqual(len(leads), 1)
+        self.assertEqual(leads[0].name, 'Alex')
+        self.assertEqual(leads[0].email, 'alex@example.com')
 
     def test_contact_rejects_whitespace_fields(self):
         response = self.client.post(
@@ -97,6 +58,93 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn('name', response.get_json()['missing'])
         self.assertIn('email', response.get_json()['missing'])
+
+    def _contact(self, **overrides):
+        payload = {
+            'name': 'Alex',
+            'email': 'alex@example.com',
+            'project_type': 'Interior Painting',
+            'message': 'Paint hallway',
+        }
+        payload.update(overrides)
+        return self.client.post('/api/contact', json=payload)
+
+    def test_contact_rejects_non_string_phone(self):
+        for phone in (5550100, {'number': '555'}, ['555'], True):
+            with self.subTest(phone=phone):
+                response = self._contact(phone=phone)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn('phone', response.get_json()['invalid'])
+        self.assertEqual(Lead.query.count(), 0)
+
+    def test_contact_accepts_null_or_blank_phone(self):
+        for phone in (None, '', '   '):
+            with self.subTest(phone=phone):
+                self.assertEqual(self._contact(phone=phone).status_code, 201)
+        self.assertEqual([lead.phone for lead in Lead.query.all()], [None, None, None])
+
+    def test_contact_rejects_unknown_project_type(self):
+        response = self._contact(project_type='Roofing')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('project_type', response.get_json()['invalid'])
+
+    def test_services_endpoint_and_form_share_one_list(self):
+        self.assertEqual(self.client.get('/api/services').get_json(), SERVICES)
+        page = self.client.get('/').get_data(as_text=True)
+        for service in SERVICES:
+            self.assertIn(f'<option>{service}</option>', page)
+
+
+class AutoMigrateTestCase(unittest.TestCase):
+    def _app(self, auto_migrate):
+        return create_app({
+            'TESTING': True,
+            'SQLALCHEMY_DATABASE_URI': 'sqlite://',
+            'AUTO_MIGRATE': auto_migrate,
+        })
+
+    @patch('schema.upgrade_database')
+    def test_migrations_run_once_before_first_request(self, mock_upgrade):
+        client = self._app(auto_migrate=True).test_client()
+        client.get('/api/services')
+        client.get('/api/services')
+        mock_upgrade.assert_called_once()
+
+    @patch('schema.upgrade_database')
+    def test_migrations_skipped_when_disabled(self, mock_upgrade):
+        self._app(auto_migrate=False).test_client().get('/api/services')
+        mock_upgrade.assert_not_called()
+
+    @patch('schema.upgrade_database', side_effect=RuntimeError('db down'))
+    def test_failed_migration_is_retried_on_next_request(self, mock_upgrade):
+        app = self._app(auto_migrate=True)
+        app.testing = False  # let errors become 500s instead of raising
+        client = app.test_client()
+        with self.assertLogs(app.logger, 'ERROR'):
+            self.assertEqual(client.get('/api/services').status_code, 500)
+            self.assertEqual(client.get('/api/services').status_code, 500)
+        self.assertEqual(mock_upgrade.call_count, 2)
+
+
+class DatabaseUrlTestCase(unittest.TestCase):
+    def test_default(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(
+                database_url_from_env(),
+                'postgresql+psycopg://postgres@localhost:5432/painting_contractor',
+            )
+
+    def test_libpq_keyword_string_from_old_readme(self):
+        dsn = 'dbname=painting_contractor user=postgres host=localhost port=5432'
+        with patch.dict(os.environ, {'DATABASE_URL': dsn}):
+            self.assertEqual(
+                database_url_from_env(),
+                'postgresql+psycopg://postgres@localhost:5432/painting_contractor',
+            )
+
+    def test_postgres_scheme_uses_psycopg_driver(self):
+        with patch.dict(os.environ, {'DATABASE_URL': 'postgres://u:p@db:5432/x'}):
+            self.assertEqual(database_url_from_env(), 'postgresql+psycopg://u:p@db:5432/x')
 
 
 if __name__ == '__main__':

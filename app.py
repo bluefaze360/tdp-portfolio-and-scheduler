@@ -1,96 +1,94 @@
 import os
-from flask import Flask, jsonify, render_template, request
-import psycopg
+import threading
 
-app = Flask(__name__)
+import click
+from flask import Flask
+from psycopg.conninfo import conninfo_to_dict
+from sqlalchemy.engine import URL
+
+from extensions import db, migrate
+from routes import bp
+
+MIGRATIONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "migrations")
+DEFAULT_DATABASE_URL = "postgresql+psycopg://postgres@localhost:5432/painting_contractor"
 
 
-def get_db_connection():
-    database_url = os.getenv(
-        "DATABASE_URL",
-        "dbname=painting_contractor user=postgres host=localhost port=5432",
+def database_url_from_env():
+    """Read DATABASE_URL and turn it into a SQLAlchemy URL.
+
+    Accepts a postgres:// / postgresql:// URL, or the libpq keyword form the
+    app used before (e.g. "dbname=painting_contractor user=postgres host=localhost").
+    """
+    raw = os.getenv("DATABASE_URL", "").strip()
+    if not raw:
+        return DEFAULT_DATABASE_URL
+    if "://" not in raw:
+        params = conninfo_to_dict(raw)
+        return URL.create(
+            "postgresql+psycopg",
+            username=params.get("user"),
+            password=params.get("password"),
+            host=params.get("host"),
+            port=int(params["port"]) if params.get("port") else None,
+            database=params.get("dbname"),
+        ).render_as_string(hide_password=False)
+    for prefix in ("postgres://", "postgresql://"):
+        if raw.startswith(prefix):
+            return "postgresql+psycopg://" + raw[len(prefix):]
+    return raw
+
+
+def create_app(config=None):
+    """Application factory. `flask run`, gunicorn ("app:create_app()") and
+    `python app.py` all go through here."""
+    app = Flask(__name__)
+    app.config.from_mapping(
+        SQLALCHEMY_DATABASE_URI=database_url_from_env(),
+        AUTO_MIGRATE=os.getenv("AUTO_MIGRATE", "1") == "1",
+        ADMIN_API_TOKEN=os.getenv("ADMIN_API_TOKEN"),
     )
-    return psycopg.connect(database_url)
+    if config:
+        app.config.update(config)
+
+    db.init_app(app)
+    migrate.init_app(app, db, directory=MIGRATIONS_DIR)
+    app.register_blueprint(bp)
+    _register_auto_migrate(app)
+    _register_cli(app)
+    return app
 
 
-def init_db():
-    with get_db_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                CREATE TABLE IF NOT EXISTS leads (
-                    id SERIAL PRIMARY KEY,
-                    name TEXT NOT NULL,
-                    email TEXT NOT NULL,
-                    phone TEXT,
-                    project_type TEXT NOT NULL,
-                    message TEXT NOT NULL,
-                    created_at TIMESTAMP DEFAULT NOW()
-                )
-                """
-            )
-        conn.commit()
+def _register_auto_migrate(app):
+    """Run pending migrations before the first request this process serves.
+
+    Doing it on first request (rather than at import or in create_app) means
+    it happens however the server is started, but never during `flask db ...`
+    commands, which manage the schema themselves.
+    """
+    lock = threading.Lock()
+    state = {"done": False}
+
+    @app.before_request
+    def ensure_schema():
+        if state["done"] or not app.config["AUTO_MIGRATE"]:
+            return
+        with lock:
+            if not state["done"]:
+                from schema import upgrade_database
+
+                upgrade_database()
+                state["done"] = True
 
 
-@app.route("/")
-def home():
-    return render_template("index.html")
+def _register_cli(app):
+    @app.cli.command("dispatch-notifications")
+    @click.option("--limit", default=50, show_default=True)
+    def dispatch_notifications(limit):
+        """Send pending notifications (no-op until a provider is wired up)."""
+        from notifications import dispatch_pending
 
-
-@app.route("/api/contact", methods=["POST"])
-def contact():
-    payload = request.get_json(silent=True) or {}
-    required_fields = ["name", "email", "project_type", "message"]
-
-    missing = [
-        field
-        for field in required_fields
-        if not isinstance(payload.get(field), str) or not payload.get(field).strip()
-    ]
-    if missing:
-        return (
-            jsonify(
-                {
-                    "error": "Missing required fields",
-                    "missing": missing,
-                }
-            ),
-            400,
-        )
-
-    with get_db_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO leads (name, email, phone, project_type, message)
-                VALUES (%s, %s, %s, %s, %s)
-                """,
-                (
-                    payload["name"].strip(),
-                    payload["email"].strip(),
-                    payload.get("phone", "").strip() or None,
-                    payload["project_type"].strip(),
-                    payload["message"].strip(),
-                ),
-            )
-        conn.commit()
-
-    return jsonify({"message": "Thanks! We will contact you soon."}), 201
-
-
-@app.route("/api/services")
-def services():
-    return jsonify(
-        [
-            "Interior Painting",
-            "Exterior Painting",
-            "Cabinet Refinishing",
-            "Drywall Repair",
-            "Deck and Fence Staining",
-        ]
-    )
+        click.echo(f"Sent {dispatch_pending(limit)} notification(s).")
 
 
 if __name__ == "__main__":
-    init_db()
-    app.run(host="0.0.0.0", port=5000)
+    create_app().run(host="0.0.0.0", port=5000)

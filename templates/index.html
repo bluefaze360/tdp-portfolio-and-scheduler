@@ -39,10 +39,9 @@
         <label>Project Type
           <select name="project_type" required>
             <option value="">Select one</option>
-            <option>Interior Painting</option>
-            <option>Exterior Painting</option>
-            <option>Commercial Painting</option>
-            <option>Cabinet Refinishing</option>
+            {% for service in services %}
+            <option>{{ service }}</option>
+            {% endfor %}
           </select>
         </label>
         <label>Project Details
