@@ -20,7 +20,10 @@ async function refreshAvailableTimes() {
   timeSelect.innerHTML = '<option value="">Loading times&hellip;</option>';
 
   try {
-    const response = await fetch(`/api/schedule?date=${encodeURIComponent(date)}`);
+    const utcOffset = new Date(`${date}T12:00:00`).getTimezoneOffset();
+    const response = await fetch(
+      `/api/schedule?date=${encodeURIComponent(date)}&utc_offset=${utcOffset}`,
+    );
     const data = await response.json();
     const booked = new Set(response.ok ? data.booked_times : []);
 
@@ -46,17 +49,16 @@ async function submitScheduleForm(event) {
   const status = document.getElementById('schedule-status');
 
   const payload = {
-    name: form.name.value.trim(),
-    email: form.email.value.trim(),
-    phone: form.phone.value.trim(),
+    client_name: form.name.value.trim(),
+    client_email: form.email.value.trim(),
+    client_phone: form.phone.value.trim(),
     project_type: form.project_type.value,
-    date: form.date.value,
-    time: form.time.value,
+    requested_start: new Date(`${form.date.value}T${form.time.value}`).toISOString(),
     notes: form.notes.value.trim(),
   };
 
   try {
-    const response = await fetch('/api/schedule', {
+    const response = await fetch('/api/appointments', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -72,7 +74,7 @@ async function submitScheduleForm(event) {
       return;
     }
 
-    status.textContent = data.message;
+    status.textContent = 'Appointment request received. We will confirm shortly.';
     form.reset();
     document.getElementById('appointment-time').innerHTML = '<option value="">Select a date first</option>';
   } catch (error) {
