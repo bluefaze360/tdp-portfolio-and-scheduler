@@ -1,10 +1,12 @@
 import os
 import unittest
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 from app import create_app, database_url_from_env
 from catalog import SERVICES
-from models import Lead
+from extensions import db
+from models import Appointment, Lead
 
 from helpers import DatabaseTestCase
 
@@ -93,6 +95,51 @@ class AppTestCase(DatabaseTestCase):
         page = self.client.get('/').get_data(as_text=True)
         for service in SERVICES:
             self.assertIn(f'<option>{service}</option>', page)
+
+    def test_portfolio_page_and_endpoint(self):
+        self.assertEqual(self.client.get('/portfolio').status_code, 200)
+        response = self.client.get('/api/portfolio')
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_json())
+
+    def test_schedule_page_uses_catalog_services(self):
+        response = self.client.get('/schedule')
+        self.assertEqual(response.status_code, 200)
+        for service in SERVICES:
+            self.assertIn(f'<option>{service}</option>', response.get_data(as_text=True))
+
+    def test_schedule_availability_requires_valid_date_and_timezone(self):
+        self.assertEqual(self.client.get('/api/schedule').status_code, 400)
+        self.assertEqual(self.client.get('/api/schedule?date=not-a-date').status_code, 400)
+        self.assertEqual(
+            self.client.get('/api/schedule?date=2099-05-01&utc_offset=900').status_code,
+            400,
+        )
+
+    def test_schedule_availability_returns_booked_local_times(self):
+        db.session.add_all(
+            [
+                Appointment(
+                    client_name='Alex',
+                    client_email='alex@example.com',
+                    project_type='Interior Painting',
+                    requested_start=datetime(2099, 5, 1, 16, tzinfo=timezone.utc),
+                    status='pending',
+                ),
+                Appointment(
+                    client_name='Jordan',
+                    client_email='jordan@example.com',
+                    project_type='Interior Painting',
+                    requested_start=datetime(2099, 5, 1, 17, tzinfo=timezone.utc),
+                    status='cancelled',
+                ),
+            ]
+        )
+        db.session.commit()
+
+        response = self.client.get('/api/schedule?date=2099-05-01&utc_offset=420')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()['booked_times'], ['09:00'])
 
 
 class AutoMigrateTestCase(unittest.TestCase):

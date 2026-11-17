@@ -2,7 +2,7 @@ import os
 import threading
 
 import click
-from flask import Flask
+from flask import Flask, jsonify, render_template
 from psycopg.conninfo import conninfo_to_dict
 from sqlalchemy.engine import URL
 
@@ -11,6 +11,43 @@ from routes import bp
 
 MIGRATIONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "migrations")
 DEFAULT_DATABASE_URL = "postgresql+psycopg://postgres@localhost:5432/painting_contractor"
+
+# Placeholder portfolio content. Real project photos/descriptions from the
+# business owner should replace these entries.
+PORTFOLIO_PROJECTS = [
+    {
+        "title": "Modern Living Room Refresh",
+        "category": "Interior Painting",
+        "description": "Warm neutral repaint of an open-concept living and dining area.",
+        "image": "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80",
+    },
+    {
+        "title": "Craftsman Exterior Repaint",
+        "category": "Exterior Painting",
+        "description": "Full exterior repaint including trim and siding on a two-story home.",
+        "image": "https://images.unsplash.com/photo-1523217582562-09d0def993a6?auto=format&fit=crop&w=800&q=80",
+    },
+    {
+        "title": "Kitchen Cabinet Refinish",
+        "category": "Cabinet Refinishing",
+        "description": "Sprayed and refinished kitchen cabinetry in a satin white finish.",
+        "image": "https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=800&q=80",
+    },
+    {
+        "title": "Backyard Deck Staining",
+        "category": "Deck and Fence Staining",
+        "description": "Cleaned, sanded, and stained a cedar deck for weather protection.",
+        "image": "https://images.unsplash.com/photo-1591825729269-caeb344f6df2?auto=format&fit=crop&w=800&q=80",
+    },
+]
+
+
+def portfolio():
+    return render_template("portfolio.html")
+
+
+def portfolio_projects():
+    return jsonify(PORTFOLIO_PROJECTS)
 
 
 def database_url_from_env():
@@ -53,6 +90,8 @@ def create_app(config=None):
     db.init_app(app)
     migrate.init_app(app, db, directory=MIGRATIONS_DIR)
     app.register_blueprint(bp)
+    app.add_url_rule("/portfolio", endpoint="portfolio", view_func=portfolio)
+    app.add_url_rule("/api/portfolio", endpoint="portfolio_projects", view_func=portfolio_projects)
     _register_auto_migrate(app)
     _register_cli(app)
     return app

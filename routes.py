@@ -1,5 +1,5 @@
 import hmac
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from functools import wraps
 
 from flask import Blueprint, current_app, jsonify, render_template, request
@@ -61,6 +61,41 @@ def home():
 @bp.route("/api/services")
 def services():
     return jsonify(SERVICES)
+
+
+@bp.route("/schedule")
+def schedule_page():
+    return render_template("schedule.html", services=SERVICES)
+
+
+@bp.route("/api/schedule")
+def schedule_availability():
+    date_value = request.args.get("date", "").strip()
+    try:
+        selected_date = date.fromisoformat(date_value)
+        offset_minutes = int(request.args.get("utc_offset", "0"))
+        if not -840 <= offset_minutes <= 840:
+            raise ValueError
+    except ValueError:
+        return jsonify({"error": "A valid date and timezone offset are required"}), 400
+
+    local_timezone = timezone(timedelta(minutes=-offset_minutes))
+    start = datetime.combine(selected_date, time.min, tzinfo=local_timezone).astimezone(timezone.utc)
+    end = datetime.combine(
+        selected_date + timedelta(days=1), time.min, tzinfo=local_timezone
+    ).astimezone(timezone.utc)
+    appointments = Appointment.query.filter(
+        Appointment.requested_start >= start,
+        Appointment.requested_start < end,
+        Appointment.status != "cancelled",
+    ).all()
+    booked_times = []
+    for appointment in appointments:
+        requested_start = appointment.requested_start
+        if requested_start.tzinfo is None:
+            requested_start = requested_start.replace(tzinfo=timezone.utc)
+        booked_times.append(requested_start.astimezone(local_timezone).strftime("%H:%M"))
+    return jsonify({"date": date_value, "booked_times": booked_times})
 
 
 @bp.route("/api/contact", methods=["POST"])
