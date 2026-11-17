@@ -24,9 +24,30 @@ nav {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
 }
 
-nav a,
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.nav-links a:not(.button) {
+  color: white;
+  text-decoration: none;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.nav-links a:not(.button):hover,
+.nav-links a:not(.button).active {
+  opacity: 1;
+  text-decoration: underline;
+}
+
 .button {
   color: #111827;
   background: var(--accent);
@@ -34,6 +55,14 @@ nav a,
   padding: 0.6rem 1rem;
   border-radius: 6px;
   font-weight: 700;
+}
+
+.hero-compact {
+  padding-bottom: 2.5rem;
+}
+
+.hero-compact .hero-content {
+  margin-top: 1.5rem;
 }
 
 .hero-content {
@@ -81,4 +110,47 @@ button {
 footer {
   text-align: center;
   padding: 1rem;
+}
+
+.portfolio-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1rem;
+}
+
+.portfolio-card {
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  background: white;
+}
+
+.portfolio-card img {
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+  display: block;
+}
+
+.portfolio-card-body {
+  padding: 0.85rem;
+}
+
+.portfolio-card-body h4 {
+  margin: 0.35rem 0;
+}
+
+.portfolio-card-body p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #475569;
+}
+
+.portfolio-tag {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--brand);
 }
