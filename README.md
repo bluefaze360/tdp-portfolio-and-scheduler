@@ -7,7 +7,7 @@ Small painting contractor website with:
 
 Pages: home (`/`), portfolio (`/portfolio`), and appointment scheduling (`/schedule`).
 
-## Origin note
+<!-- ## Origin note
 
 This project recreates the shape of an earlier "Web-based Project Portfolio
 and Scheduler" site (originally built as a CSSE capstone, presented under the
@@ -15,7 +15,7 @@ name "Duck Painting") after that codebase was no longer available — only a
 presentation poster survived. The current branding ("Brush & Beam Painting"),
 contact details, and portfolio photos are all placeholders and intentionally
 left untouched for now; swap them for the real business's info/photos when
-available.
+available. -->
 
 ## Run locally
 
