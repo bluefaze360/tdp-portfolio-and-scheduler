@@ -48,6 +48,13 @@ TEMPLATES = {
         "to this email or request a new appointment on our website.\n\n"
         "{business}",
     ),
+    "appointment_upcoming": (
+            "Your consultation is coming up",
+            "Hi {client_name},\n\n"
+            "Your {project_type} consultation with {business} on {when} is coming up.\n\n"
+            "If you need to reschedule, reply to this email.\n\n"
+            "{business}",
+    ),
 }
 
 
