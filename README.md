@@ -19,33 +19,50 @@ available.
 
 ## Run locally
 
-1. Create a PostgreSQL database named `painting_contractor`.
-2. Set `DATABASE_URL` (optional; this is the default):
-   `postgresql://postgres@localhost:5432/painting_contractor`
-   The older keyword form (`dbname=painting_contractor user=postgres host=localhost port=5432`) also works.
-3. Install dependencies:
+The site is served by Flask; there is no separate frontend build or npm install.
+You need Python, pip, and a running PostgreSQL server.
+
+1. With PostgreSQL running, create a database named `painting_contractor`
+   (for example, `createdb -U postgres painting_contractor`). The default
+   connection uses the local `postgres` role. If your PostgreSQL setup uses
+   different credentials, set `DATABASE_URL` before starting the app, for
+   example:
    ```bash
-   pip install -r requirements.txt
+   export DATABASE_URL="postgresql+psycopg://db-user@localhost:5432/painting_contractor"
    ```
-4. Start the app any of these ways:
+2. Create and activate a virtual environment, then install the Python packages:
+   ```bash
+   python3 -m venv .venv
+   source .venv/bin/activate
+   python -m pip install -r requirements.txt
+   ```
+3. Start the development server:
    ```bash
    python app.py
-   flask --app app run
-   gunicorn "app:create_app()"
    ```
-5. Open `http://localhost:5000`
+   Or use Flask's development server:
+   ```bash
+   flask --app app run --debug
+   ```
+4. Open <http://localhost:5000>.
 
-Pending migrations run automatically before the first request each process
-serves (guarded by a Postgres advisory lock so multiple workers don't race).
-Set `AUTO_MIGRATE=0` to turn that off and run `flask --app app db upgrade` as
-a deploy step instead. A database created by the old `init_db()` is detected
-and stamped at the baseline revision, so existing leads are kept.
+The first request automatically applies pending migrations (`AUTO_MIGRATE=1`
+by default). For deployments that manage migrations separately, set
+`AUTO_MIGRATE=0` and run `flask --app app db upgrade` before starting the
+server. Automatic migrations use a Postgres advisory lock to prevent multiple
+workers from migrating at the same time. A database created by the old
+`init_db()` is detected and stamped at the baseline revision so existing leads
+are kept.
+
+`python app.py` binds to `0.0.0.0:5000`; `flask --app app run` binds to
+`127.0.0.1:5000` by default. Gunicorn is not included in `requirements.txt`;
+install it separately if you want to run the app with Gunicorn.
 
 ## Configuration
 
 | Variable | Purpose |
 |---|---|
-| `DATABASE_URL` | Postgres connection |
+| `DATABASE_URL` | PostgreSQL connection. Defaults to `postgresql+psycopg://postgres@localhost:5432/painting_contractor`. Also accepts `postgres://`, `postgresql://`, and libpq keyword connection strings. |
 | `AUTO_MIGRATE` | `1` (default) runs migrations on first request; `0` disables |
 | `ADMIN_API_TOKEN` | Bearer token for the staff-only appointment endpoints. Unset = those endpoints return 503 |
 
@@ -80,11 +97,12 @@ flask --app app db migrate -m "message" # autogenerate a new one after changing 
 
 ## Stubs
 
-- `notifications.get_sender()` returns no provider, so queued notifications
-  stay `pending`. `flask --app app dispatch-notifications` will send them once
-  a provider (e.g. Twilio) implements `NotificationSender`.
-- `geocoding.geocode()` returns `None`; it will call the Google Geocoding API
-  and store lat/lng for the Maps Embed view.
+- Appointment notifications are queued, but no email or SMS provider is wired
+  up yet. `notifications.get_sender()` currently returns no provider, so
+  notifications stay `pending`; `flask --app app dispatch-notifications` will
+  send them once a provider implements `NotificationSender`.
+- `geocoding.geocode()` currently returns `None`. Addresses are stored, but
+  geocoding and map coordinates are not implemented yet.
 
 ## Tests
 

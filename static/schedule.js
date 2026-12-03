@@ -13,7 +13,7 @@ async function refreshAvailableTimes() {
   const date = dateInput.value;
 
   if (!date) {
-    timeSelect.innerHTML = '<option value="">Select a date first</option>';
+    timeSelect.innerHTML = '<option value="">Select date first</option>';
     return;
   }
 

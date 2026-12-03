@@ -22,7 +22,7 @@ async function loadPortfolio() {
       grid.appendChild(card);
     });
   } catch (error) {
-    grid.innerHTML = '<p>Portfolio is temporarily unavailable.</p>';
+    grid.innerHTML = '<p>Portfolio temporarily unavailable.</p>';
   }
 }
 

@@ -22,7 +22,7 @@ JsonType = db.JSON().with_variant(JSONB(), "postgresql")
 def _iso(value):
     if value is None:
         return None
-    # SQLite drops tzinfo; everything is stored in UTC.
+    # Note: If using SQLite instead of Postgres, it drops tzinfo; everything is stored in UTC.
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
     return value.isoformat()

@@ -85,8 +85,8 @@ class ConstraintTestCase(DatabaseTestCase):
 
     def appointment(self, **overrides):
         fields = dict(
-            client_name='Jordan',
-            client_email='jordan@example.com',
+            client_name='Jaden',
+            client_email='jaden@example.com',
             project_type='Interior Painting',
             requested_start=datetime(2099, 1, 1, tzinfo=timezone.utc),
         )

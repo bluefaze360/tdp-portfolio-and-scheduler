@@ -15,7 +15,7 @@ class AppTestCase(DatabaseTestCase):
     def test_homepage_renders(self):
         response = self.client.get('/')
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b'Brush & Beam Painting', response.data)
+        self.assertIn(b'The Duck Painting', response.data)
 
     def test_services_endpoint(self):
         response = self.client.get('/api/services')

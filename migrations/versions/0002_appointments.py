@@ -1,4 +1,4 @@
-"""Add appointments table for scheduling.
+"""Add the appointments table for scheduling.
 
 Revision ID: 0002_appointments
 Revises: 0001_baseline_leads

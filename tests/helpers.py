@@ -21,7 +21,7 @@ def make_app(**overrides):
 
 
 class DatabaseTestCase(unittest.TestCase):
-    """Fresh app + empty in-memory database per test."""
+    """Fresh app + empty in-memory DB per test."""
 
     app_overrides = {}
 

@@ -5,6 +5,7 @@ import logging
 import flask_migrate
 from sqlalchemy import inspect, text
 
+# Local imports
 from extensions import db
 
 # Revision matching the `leads` table the old init_db() created.

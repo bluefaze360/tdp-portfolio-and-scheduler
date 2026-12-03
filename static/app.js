@@ -13,7 +13,7 @@ async function loadServices() {
       serviceList.appendChild(item);
     });
   } catch (error) {
-    serviceList.innerHTML = '<li>Services are temporarily unavailable.</li>';
+    serviceList.innerHTML = '<li>Services temporarily unavailable.</li>';
   }
 }
 

@@ -11,8 +11,8 @@ FUTURE = '2099-05-01T09:00:00-07:00'
 
 def appointment_payload(**overrides):
     payload = {
-        'client_name': 'Jordan',
-        'client_email': 'jordan@example.com',
+        'client_name': 'Jaden',
+        'client_email': 'jaden@example.com',
         'client_phone': '555-0101',
         'project_type': 'Exterior Painting',
         'requested_start': FUTURE,
@@ -32,7 +32,7 @@ class CreateAppointmentTestCase(DatabaseTestCase):
         self.assertEqual(response.status_code, 201)
         body = response.get_json()
         self.assertEqual(body['status'], 'pending')
-        self.assertEqual(body['client_name'], 'Jordan')
+        self.assertEqual(body['client_name'], 'Jaden')
         # Stored in UTC.
         self.assertEqual(body['requested_start'], '2099-05-01T16:00:00+00:00')
         self.assertEqual(Appointment.query.count(), 1)
@@ -42,7 +42,7 @@ class CreateAppointmentTestCase(DatabaseTestCase):
         notifications = Notification.query.order_by(Notification.channel).all()
         self.assertEqual(
             [(n.channel, n.recipient, n.status) for n in notifications],
-            [('email', 'jordan@example.com', 'pending'), ('sms', '555-0101', 'pending')],
+            [('email', 'jaden@example.com', 'pending'), ('sms', '555-0101', 'pending')],
         )
         for notification in notifications:
             self.assertEqual(notification.appointment_id, appointment_id)
@@ -54,7 +54,7 @@ class CreateAppointmentTestCase(DatabaseTestCase):
         self.assertEqual([n.channel for n in Notification.query.all()], ['email'])
 
     def test_create_missing_fields(self):
-        response = self.client.post('/api/appointments', json={'client_name': 'Jordan'})
+        response = self.client.post('/api/appointments', json={'client_name': 'Jaden'})
         self.assertEqual(response.status_code, 400)
         self.assertEqual(
             set(response.get_json()['missing']),
@@ -80,7 +80,7 @@ class CreateAppointmentTestCase(DatabaseTestCase):
         self.assertEqual(Notification.query.count(), 0)
 
     def test_create_links_existing_lead(self):
-        lead = Lead(name='Jordan', email='jordan@example.com', project_type='Exterior Painting', message='Hi')
+        lead = Lead(name='Jaden', email='jaden@example.com', project_type='Exterior Painting', message='Hi')
         db.session.add(lead)
         db.session.commit()
         response = self.post(lead_id=lead.id)
