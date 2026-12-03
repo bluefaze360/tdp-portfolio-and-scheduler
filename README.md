@@ -65,6 +65,13 @@ install it separately if you want to run the app with Gunicorn.
 | `DATABASE_URL` | PostgreSQL connection. Defaults to `postgresql+psycopg://postgres@localhost:5432/painting_contractor`. Also accepts `postgres://`, `postgresql://`, and libpq keyword connection strings. |
 | `AUTO_MIGRATE` | `1` (default) runs migrations on first request; `0` disables |
 | `ADMIN_API_TOKEN` | Bearer token for the staff-only appointment endpoints. Unset = those endpoints return 503 |
+| `SMTP_HOST` | SMTP server for email notifications (e.g. `smtp.gmail.com`). Unset = email stays `pending` |
+| `SMTP_PORT` | `587` (default, STARTTLS) or `465` (implicit TLS) |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | SMTP login. For Gmail, use an app password (needs 2-Step Verification) |
+| `EMAIL_FROM` | From address. Defaults to `SMTP_USERNAME` |
+| `BUSINESS_NAME` | Name used in emails. Default `The Duck Painting` |
+| `BUSINESS_TIMEZONE` | Time zone appointment times are shown in. Default `America/Los_Angeles` |
+| `NOTIFICATION_DISPATCH_INTERVAL` | Seconds between background sends of pending notifications. `0` (default) = off; use e.g. `60` in production |
 
 ## Database migrations
 
@@ -97,10 +104,14 @@ flask --app app db migrate -m "message" # autogenerate a new one after changing 
 
 ## Stubs
 
-- Appointment notifications are queued, but no email or SMS provider is wired
-  up yet. `notifications.get_sender()` currently returns no provider, so
-  notifications stay `pending`; `flask --app app dispatch-notifications` will
-  send them once a provider implements `NotificationSender`.
+- Email notifications (requested / confirmed / cancelled) are sent over SMTP
+  by `email_sender.py` once `SMTP_HOST` is set. They go out from a background
+  thread every `NOTIFICATION_DISPATCH_INTERVAL` seconds, or on demand with
+  `flask --app app dispatch-notifications`. A send that errors is marked
+  `failed` with the error text and is not retried automatically.
+  Render's free tier blocks outbound SMTP ports, so this needs a paid instance.
+- SMS is still stubbed: SMS notifications are queued but stay `pending` until
+  a Twilio sender implements `NotificationSender` in `notifications.get_sender()`.
 - `geocoding.geocode()` currently returns `None`. Addresses are stored, but
   geocoding and map coordinates are not implemented yet.
 

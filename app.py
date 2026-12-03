@@ -87,6 +87,16 @@ def create_app(config=None):
         SQLALCHEMY_DATABASE_URI=database_url_from_env(),
         AUTO_MIGRATE=os.getenv("AUTO_MIGRATE", "1") == "1",
         ADMIN_API_TOKEN=os.getenv("ADMIN_API_TOKEN"),
+        # Email (SMTP). Unset SMTP_HOST = email notifications stay pending.
+        SMTP_HOST=os.getenv("SMTP_HOST"),
+        SMTP_PORT=int(os.getenv("SMTP_PORT", "587")),
+        SMTP_USERNAME=os.getenv("SMTP_USERNAME"),
+        SMTP_PASSWORD=os.getenv("SMTP_PASSWORD"),
+        EMAIL_FROM=os.getenv("EMAIL_FROM"),
+        BUSINESS_NAME=os.getenv("BUSINESS_NAME", "The Duck Painting"),
+        BUSINESS_TIMEZONE=os.getenv("BUSINESS_TIMEZONE", "America/Los_Angeles"),
+        # Seconds between background sends of pending notifications; 0 = off.
+        NOTIFICATION_DISPATCH_INTERVAL=int(os.getenv("NOTIFICATION_DISPATCH_INTERVAL", "0")),
     )
     if config:
         app.config.update(config)
@@ -97,6 +107,7 @@ def create_app(config=None):
     app.add_url_rule("/portfolio", endpoint="portfolio", view_func=portfolio)
     app.add_url_rule("/api/portfolio", endpoint="portfolio_projects", view_func=portfolio_projects)
     _register_auto_migrate(app)
+    _register_dispatch_worker(app)
     _register_cli(app)
     return app
 
@@ -123,11 +134,33 @@ def _register_auto_migrate(app):
                 state["done"] = True
 
 
+def _register_dispatch_worker(app):
+    """Start the background notification sender on the first request.
+
+    Like auto-migrate, starting on first request (after migrations have run)
+    keeps it out of `flask db ...` and other CLI commands.
+    """
+    lock = threading.Lock()
+    state = {"started": False}
+
+    @app.before_request
+    def ensure_dispatch_worker():
+        interval = app.config["NOTIFICATION_DISPATCH_INTERVAL"]
+        if state["started"] or interval <= 0:
+            return
+        with lock:
+            if not state["started"]:
+                from notifications import start_dispatch_worker
+
+                start_dispatch_worker(app, interval)
+                state["started"] = True
+
+
 def _register_cli(app):
     @app.cli.command("dispatch-notifications")
     @click.option("--limit", default=50, show_default=True)
     def dispatch_notifications(limit):
-        """Send pending notifications (no-op until a provider is wired up)."""
+        """Send pending notifications for every configured channel."""
         from notifications import dispatch_pending
 
         click.echo(f"Sent {dispatch_pending(limit)} notification(s).")
