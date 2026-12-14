@@ -5,6 +5,7 @@
 # OS-level imports
 import os
 import threading
+from datetime import timedelta
 
 # Front-end imports
 import click
@@ -14,6 +15,8 @@ from sqlalchemy.engine import URL
 
 # Local imports
 from extensions import db, migrate
+from admin_cli import register_admin_cli
+from admin_routes import admin_bp
 from routes import bp
 
 MIGRATIONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "migrations")
@@ -53,20 +56,30 @@ def create_app(config=None):
         SQLALCHEMY_DATABASE_URI=database_url_from_env(),
         AUTO_MIGRATE=os.getenv("AUTO_MIGRATE", "1") == "1",
         ADMIN_API_TOKEN=os.getenv("ADMIN_API_TOKEN"),
+        # Owner dashboard sign-in (admin_auth.py). Unset SECRET_KEY = dashboard disabled.
+        SECRET_KEY=os.getenv("SECRET_KEY"),
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        # Set SESSION_COOKIE_SECURE=0 only for local development over plain http.
+        SESSION_COOKIE_SECURE=os.getenv("SESSION_COOKIE_SECURE", "1") == "1",
+        PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
         # Email (SMTP). Unset SMTP_HOST = email notifications stay pending.
         SMTP_HOST=os.getenv("SMTP_HOST"),
         SMTP_PORT=int(os.getenv("SMTP_PORT", "587")),
         SMTP_USERNAME=os.getenv("SMTP_USERNAME"),
         SMTP_PASSWORD=os.getenv("SMTP_PASSWORD"),
         EMAIL_FROM=os.getenv("EMAIL_FROM"),
+        # Where new contact-form leads are emailed. Unset = no lead alerts.
+        OWNER_EMAIL=os.getenv("OWNER_EMAIL"),
         BUSINESS_NAME=os.getenv("BUSINESS_NAME", "The Duck Painting"),
         BUSINESS_TIMEZONE=os.getenv("BUSINESS_TIMEZONE", "America/Los_Angeles"),
         # Google Calendar (one-way). Unset either = no calendar sync.
         GOOGLE_SERVICE_ACCOUNT_FILE=os.getenv("GOOGLE_SERVICE_ACCOUNT_FILE"),
         GOOGLE_CALENDAR_ID=os.getenv("GOOGLE_CALENDAR_ID"),
         APPOINTMENT_DURATION_MINUTES=int(os.getenv("APPOINTMENT_DURATION_MINUTES", "60")),
-        # Seconds between background sends of pending notifications; 0 = off.
-        NOTIFICATION_DISPATCH_INTERVAL=int(os.getenv("NOTIFICATION_DISPATCH_INTERVAL", "0")),
+        # Seconds between background passes that send pending notifications and
+        # retry calendar syncs. On by default (30s); 0 = off.
+        NOTIFICATION_DISPATCH_INTERVAL=int(os.getenv("NOTIFICATION_DISPATCH_INTERVAL", "30")),
     )
     if config:
         app.config.update(config)
@@ -74,6 +87,7 @@ def create_app(config=None):
     db.init_app(app)
     migrate.init_app(app, db, directory=MIGRATIONS_DIR)
     app.register_blueprint(bp)
+    app.register_blueprint(admin_bp)
     _register_auto_migrate(app)
     _register_dispatch_worker(app)
     _register_cli(app)
@@ -125,6 +139,8 @@ def _register_dispatch_worker(app):
 
 
 def _register_cli(app):
+    register_admin_cli(app)
+
     @app.cli.command("dispatch-notifications")
     @click.option("--limit", default=50, show_default=True)
     def dispatch_notifications(limit):

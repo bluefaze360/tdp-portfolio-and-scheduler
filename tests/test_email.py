@@ -1,3 +1,4 @@
+import os
 import unittest
 from unittest.mock import MagicMock, patch
 from zoneinfo import ZoneInfo
@@ -7,6 +8,7 @@ from email_sender import SmtpEmailSender, format_local_time, render_email
 from extensions import db
 from models import Notification
 
+from app import create_app
 from helpers import ADMIN_HEADERS, DatabaseTestCase
 
 PACIFIC = ZoneInfo('America/Los_Angeles')
@@ -62,6 +64,45 @@ class RenderEmailTestCase(unittest.TestCase):
     def test_unknown_template_is_rejected(self):
         with self.assertRaises(ValueError):
             render_email(payload(template='test'), 'TDP', PACIFIC)
+
+
+class LeadEmailTestCase(unittest.TestCase):
+    def lead_payload(self, **overrides):
+        data = {
+            'template': 'lead_received',
+            'lead_id': 1,
+            'client_name': 'Alex',
+            'client_email': 'alex@example.com',
+            'client_phone': None,
+            'project_type': 'Interior Painting',
+            'message': 'Two bedrooms\nand a hallway',
+            'reply_to': 'alex@example.com',
+        }
+        data.update(overrides)
+        return data
+
+    def test_lead_template_renders(self):
+        subject, body = render_email(self.lead_payload(), 'TDP', PACIFIC)
+        self.assertEqual(subject, 'New contact form lead - TDP')
+        self.assertIn('Alex sent a message', body)
+        self.assertIn('Email: alex@example.com', body)
+        self.assertIn('Phone: not given', body)
+        self.assertIn('Two bedrooms\nand a hallway', body)
+
+    def test_reply_to_is_the_lead(self):
+        sender = SmtpEmailSender.from_config(SMTP_CONFIG)
+        message = sender.build_message(
+            Notification(channel='email', recipient='owner@example.com', payload=self.lead_payload()))
+        self.assertEqual(message['To'], 'owner@example.com')
+        self.assertEqual(message['Reply-To'], 'alex@example.com')
+
+    def test_reply_to_with_line_break_is_dropped(self):
+        sender = SmtpEmailSender.from_config(SMTP_CONFIG)
+        payload = self.lead_payload(reply_to='alex@example.com\r\nBcc: x@example.com')
+        message = sender.build_message(
+            Notification(channel='email', recipient='owner@example.com', payload=payload))
+        self.assertIsNone(message['Reply-To'])
+        self.assertIsNone(message['Bcc'])
 
 
 class SmtpEmailSenderTestCase(unittest.TestCase):
@@ -167,6 +208,41 @@ class EmailDispatchTestCase(DatabaseTestCase):
         self.assertEqual(Notification.query.filter_by(channel='email').one().status, 'sent')
 
 
+class LeadAlertTestCase(DatabaseTestCase):
+    app_overrides = dict(SMTP_CONFIG, OWNER_EMAIL='owner@example.com')
+
+    def contact(self):
+        return self.client.post('/api/contact', json={
+            'name': 'Alex',
+            'email': 'alex@example.com',
+            'phone': '555-0100',
+            'project_type': 'Interior Painting',
+            'message': 'Need two bedrooms painted',
+        })
+
+    @patch('email_sender.smtplib.SMTP')
+    def test_new_lead_emails_the_owner(self, mock_smtp):
+        server = mock_smtp.return_value.__enter__.return_value
+        self.assertEqual(self.contact().status_code, 201)
+
+        notification = Notification.query.one()
+        self.assertEqual(notification.recipient, 'owner@example.com')
+        self.assertIsNotNone(notification.lead_id)
+        self.assertIsNone(notification.appointment_id)
+
+        self.assertEqual(notifications.dispatch_pending(), 1)
+        message = server.send_message.call_args.args[0]
+        self.assertEqual(message['To'], 'owner@example.com')
+        self.assertEqual(message['Reply-To'], 'alex@example.com')
+        self.assertIn('New contact form lead', message['Subject'])
+        self.assertIn('Need two bedrooms painted', message.get_content())
+
+    def test_no_alert_without_owner_email(self):
+        self.app.config['OWNER_EMAIL'] = None
+        self.assertEqual(self.contact().status_code, 201)
+        self.assertEqual(Notification.query.count(), 0)
+
+
 class DispatchWorkerTestCase(DatabaseTestCase):
     @patch('notifications.start_dispatch_worker')
     def test_worker_starts_once_when_enabled(self, mock_start):
@@ -175,8 +251,15 @@ class DispatchWorkerTestCase(DatabaseTestCase):
         self.client.get('/api/services')
         mock_start.assert_called_once_with(self.app, 60)
 
+    def test_worker_on_by_default(self):
+        env = {k: v for k, v in os.environ.items() if k != 'NOTIFICATION_DISPATCH_INTERVAL'}
+        with patch.dict(os.environ, env, clear=True):
+            app = create_app({'SQLALCHEMY_DATABASE_URI': 'sqlite://'})
+        self.assertEqual(app.config['NOTIFICATION_DISPATCH_INTERVAL'], 30)
+
     @patch('notifications.start_dispatch_worker')
-    def test_worker_disabled_by_default(self, mock_start):
+    def test_worker_off_when_interval_is_zero(self, mock_start):
+        self.app.config['NOTIFICATION_DISPATCH_INTERVAL'] = 0
         self.client.get('/api/services')
         mock_start.assert_not_called()
 

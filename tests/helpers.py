@@ -14,7 +14,12 @@ def make_app(**overrides):
         # test starts from an empty schema.
         "SQLALCHEMY_DATABASE_URI": "sqlite://",
         "AUTO_MIGRATE": False,
+        # No background sender thread in tests; DispatchWorkerTestCase turns it on.
+        "NOTIFICATION_DISPATCH_INTERVAL": 0,
         "ADMIN_API_TOKEN": ADMIN_TOKEN,
+        "SECRET_KEY": "test-secret-key",
+        # The test client talks plain http.
+        "SESSION_COOKIE_SECURE": False,
     }
     config.update(overrides)
     return create_app(config)

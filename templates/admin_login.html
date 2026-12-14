@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Owner Sign In | The Duck Painting</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="icon" type="image/png" href="/static/favicon.png" />
+</head>
+<body class="admin-body">
+  <main class="admin-login">
+    <section class="card">
+      <h1>Owner sign in</h1>
+      {% if disabled %}
+        <p class="admin-alert">Owner sign-in isn't set up on this server yet (SECRET_KEY is missing).</p>
+      {% else %}
+        {% if error %}<p class="admin-alert" role="alert">{{ error }}</p>{% endif %}
+        <form method="post" action="{{ url_for('admin.login') }}" autocomplete="on">
+          <label>Username
+            <input type="text" name="username" value="{{ username }}" autocomplete="username"
+                   autocapitalize="none" spellcheck="false" required autofocus />
+          </label>
+          <label>Password
+            <input type="password" name="password" autocomplete="current-password" required />
+          </label>
+          <label>Authenticator code
+            <input type="text" name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7"
+                   autocomplete="one-time-code" placeholder="123456" required />
+          </label>
+          <button type="submit">Sign in</button>
+        </form>
+      {% endif %}
+      <p class="admin-muted"><a href="/">&larr; Back to the website</a></p>
+    </section>
+  </main>
+</body>
+</html>

@@ -64,17 +64,20 @@ install it separately if you want to run the app with Gunicorn.
 |---|---|
 | `DATABASE_URL` | PostgreSQL connection. Defaults to `postgresql+psycopg://postgres@localhost:5432/painting_contractor`. Also accepts `postgres://`, `postgresql://`, and libpq keyword connection strings. |
 | `AUTO_MIGRATE` | `1` (default) runs migrations on first request; `0` disables |
-| `ADMIN_API_TOKEN` | Bearer token for the staff-only appointment endpoints. Unset = those endpoints return 503 |
+| `ADMIN_API_TOKEN` | Bearer token for scripts calling the admin appointment endpoints. Unset = token requests return 503 (the dashboard session still works) |
+| `SECRET_KEY` | Signs the owner-dashboard session cookie. Long random string, e.g. `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Unset = dashboard disabled |
+| `SESSION_COOKIE_SECURE` | `1` (default) sends the session cookie over HTTPS only. Set `0` for local development over plain http |
 | `SMTP_HOST` | SMTP server for email notifications (e.g. `smtp.gmail.com`). Unset = email stays `pending` |
 | `SMTP_PORT` | `587` (default, STARTTLS) or `465` (implicit TLS) |
 | `SMTP_USERNAME` / `SMTP_PASSWORD` | SMTP login. For Gmail, use an app password (needs 2-Step Verification) |
 | `EMAIL_FROM` | From address. Defaults to `SMTP_USERNAME` |
+| `OWNER_EMAIL` | Gets an email for each new contact-form lead (Reply-To is the lead). Unset = no lead alerts |
 | `BUSINESS_NAME` | Name used in emails. Default `The Duck Painting` |
 | `BUSINESS_TIMEZONE` | Time zone appointment times are shown in. Default `America/Los_Angeles` |
 | `GOOGLE_SERVICE_ACCOUNT_FILE` | Path to the Google service account JSON key (on Render, a Secret File: `/etc/secrets/<name>.json`). Never commit it |
 | `GOOGLE_CALENDAR_ID` | Calendar to put confirmed appointments on (Google Calendar > Settings > Integrate calendar). Unset either = no calendar sync |
 | `APPOINTMENT_DURATION_MINUTES` | Length of calendar events. Default `60` |
-| `NOTIFICATION_DISPATCH_INTERVAL` | Seconds between background passes that send pending notifications and retry calendar syncs. `0` (default) = off; use e.g. `60` in production |
+| `NOTIFICATION_DISPATCH_INTERVAL` | Seconds between background passes that send pending notifications and retry calendar syncs. Default `30`; `0` = off |
 
 ## Database migrations
 
@@ -92,19 +95,46 @@ flask --app app db migrate -m "message" # autogenerate a new one after changing 
 | `0003_notifications` | `notifications` table: outbound SMS/email queue and log |
 | `0004_appointment_location` | `address`, `latitude`, `longitude`, `geocoded_at` on `appointments` |
 | `0005_appointment_calendar_event` | `google_event_id` on `appointments` |
+| `0006_admin_users` | `admin_users` table for owner-dashboard logins |
+| `0007_leads_created_at_tz` | `leads.created_at` stores a time zone, like the other tables |
 
 ## API
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | GET | `/api/services` | – | Services list (`catalog.py`, also used by the form) |
-| POST | `/api/contact` | – | Create a lead |
+| POST | `/api/contact` | – | Create a lead; queues an email to `OWNER_EMAIL` if set |
+| GET | `/api/leads` | admin | List leads, newest first |
 | POST | `/api/appointments` | – | Request an appointment; queues email (and SMS if a phone is given) |
 | GET | `/api/appointments?status=` | admin | List appointments |
 | GET | `/api/appointments/<id>` | admin | Get one appointment |
 | PATCH | `/api/appointments/<id>` | admin | `{"status": "confirmed"\|"cancelled"}`; queues a notification and creates/deletes the Google Calendar event |
+| DELETE | `/api/appointments/<id>` | admin | Permanently delete (e.g. test bookings). No email; removes its notifications and calendar event |
 
 `requested_start` must be an ISO 8601 datetime with a timezone offset, in the future.
+
+## Owner dashboard
+
+`/admin` is where the owner confirms, cancels, and deletes appointments. It isn't linked from the public site.
+
+Sign-in takes a username, password, and a 6-digit code from an authenticator app
+(Google Authenticator, Microsoft Authenticator, Authy, 1Password). There's no sign-up page;
+logins are managed from the command line:
+
+```bash
+flask --app app create-admin <username>   # prompts for a password, shows a QR code to scan
+flask --app app reset-admin <username>    # new password + authenticator; signs out its sessions
+flask --app app delete-admin <username>
+flask --app app list-admins
+```
+
+To manage production logins, run these locally with `DATABASE_URL` set to the production
+database's external connection string. Requires `SECRET_KEY` on the server.
+
+Protections: hashed passwords, single-use codes, a 15-minute lock after 5 failed attempts,
+8-hour sessions (HttpOnly, SameSite=Lax, Secure cookies), CSRF tokens on every change, and
+no-index / no-cache / no-framing headers on admin pages. "admin" in the API table means a
+signed-in dashboard session *or* `Authorization: Bearer <ADMIN_API_TOKEN>`.
 
 ## Google Calendar sync
 

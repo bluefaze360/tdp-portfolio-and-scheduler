@@ -41,9 +41,20 @@ class Lead(db.Model):
     phone = db.Column(db.Text)
     project_type = db.Column(db.Text, nullable=False)
     message = db.Column(db.Text, nullable=False)
-    created_at = db.Column(db.DateTime, server_default=db.func.now())
+    created_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now())
 
     appointments = db.relationship("Appointment", back_populates="lead")
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "name": self.name,
+            "email": self.email,
+            "phone": self.phone,
+            "project_type": self.project_type,
+            "message": self.message,
+            "created_at": _iso(self.created_at),
+        }
 
 
 class Appointment(db.Model):
@@ -182,3 +193,28 @@ class Notification(db.Model):
 
     appointment = db.relationship("Appointment", back_populates="notifications")
     lead = db.relationship("Lead")
+
+
+class AdminUser(db.Model):
+    """A staff login for the owner dashboard (see admin_auth.py).
+
+    Created with `flask create-admin`. Sign-in needs the password and a
+    6-digit code from an authenticator app (TOTP).
+    """
+
+    __tablename__ = "admin_users"
+    __table_args__ = (db.UniqueConstraint("username", name="uq_admin_users_username"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    username = db.Column(db.Text, nullable=False)
+    password_hash = db.Column(db.Text, nullable=False)
+    # Base32 TOTP secret shared with the authenticator app.
+    totp_secret = db.Column(db.Text, nullable=False)
+    # Last 30-second time step whose code was accepted; a code is never accepted twice.
+    last_totp_step = db.Column(db.BigInteger)
+    failed_logins = db.Column(db.Integer, nullable=False, server_default="0")
+    locked_until = db.Column(db.DateTime(timezone=True))
+    # Bumped on reset; sessions carrying an older value are signed out.
+    session_version = db.Column(db.Integer, nullable=False, server_default="1")
+    last_login_at = db.Column(db.DateTime(timezone=True))
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, server_default=db.func.now())

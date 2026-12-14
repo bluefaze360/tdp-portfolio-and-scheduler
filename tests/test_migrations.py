@@ -14,7 +14,7 @@ from schema import upgrade_database
 
 from helpers import make_app
 
-HEAD = '0005_appointment_calendar_event'
+HEAD = '0007_leads_created_at_tz'
 
 
 class MigrationTestCase(unittest.TestCase):
@@ -41,11 +41,15 @@ class MigrationTestCase(unittest.TestCase):
     def test_upgrade_and_downgrade(self):
         flask_migrate.upgrade()
         self.assertEqual(self.current_revision(), HEAD)
-        self.assertTrue({'leads', 'appointments', 'notifications'} <= self.tables())
+        self.assertTrue({'leads', 'appointments', 'notifications', 'admin_users'} <= self.tables())
         columns = {c['name'] for c in inspect(db.engine).get_columns('appointments')}
         self.assertTrue({'address', 'latitude', 'longitude', 'geocoded_at'} <= columns)
 
         self.assertIn('google_event_id', columns)
+
+        self.assertIn('admin_users', self.tables())
+        flask_migrate.downgrade(revision='0005_appointment_calendar_event')
+        self.assertNotIn('admin_users', self.tables())
 
         flask_migrate.downgrade(revision='0004_appointment_location')
         columns = {c['name'] for c in inspect(db.engine).get_columns('appointments')}

@@ -55,6 +55,17 @@ TEMPLATES = {
             "If you need to reschedule, reply to this email.\n\n"
             "{business}",
     ),
+    # Sent to OWNER_EMAIL, not the client.
+    "lead_received": (
+        "New contact form lead",
+        "{client_name} sent a message through the contact form.\n\n"
+        "Project: {project_type}\n"
+        "Email: {client_email}\n"
+        "Phone: {client_phone}\n\n"
+        "Message:\n{message}\n\n"
+        "Reply to this email to answer them, or see all leads on the owner "
+        "dashboard.",
+    ),
 }
 
 
@@ -79,12 +90,16 @@ def render_email(payload, business, tz):
         raise ValueError(f"No email template named {template!r}")
     subject, body = TEMPLATES[template]
     address = payload.get("address")
+    requested_start = payload.get("requested_start")
     body = body.format(
         business=business,
         client_name=payload.get("client_name") or "there",
         project_type=payload.get("project_type") or "painting",
-        when=format_local_time(payload["requested_start"], tz),
+        when=format_local_time(requested_start, tz) if requested_start else "",
         where=f" at {address}" if address else "",
+        client_email=payload.get("client_email") or "",
+        client_phone=payload.get("client_phone") or "not given",
+        message=payload.get("message") or "",
     )
     return f"{subject} - {business}", body
 
@@ -127,6 +142,10 @@ class SmtpEmailSender:
         message["From"] = formataddr((self.business, self.from_address))
         message["To"] = notification.recipient
         message["Subject"] = subject
+        # Lead alerts: replying goes to the person who filled in the form.
+        reply_to = notification.payload.get("reply_to")
+        if reply_to and "\r" not in reply_to and "\n" not in reply_to:
+            message["Reply-To"] = reply_to
         message["Message-ID"] = make_msgid(domain=self.from_address.rpartition("@")[2] or None)
         message.set_content(body)
         return message

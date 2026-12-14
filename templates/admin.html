@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="csrf-token" content="{{ csrf_token }}" />
+  <title>Owner Dashboard | The Duck Painting</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="icon" type="image/png" href="/static/favicon.png" />
+</head>
+<body class="admin-body">
+  <header class="admin-header">
+    <h1>Owner Dashboard</h1>
+    <div class="admin-account">
+      <span>Signed in as <strong>{{ username }}</strong></span>
+      <form method="post" action="{{ url_for('admin.logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button type="submit" class="admin-button admin-button-quiet">Sign out</button>
+      </form>
+    </div>
+  </header>
+
+  <main class="admin-main" id="admin-app" data-timezone="{{ business_timezone }}">
+    <div class="admin-toolbar">
+      <div class="admin-tabs" role="tablist" aria-label="Dashboard views">
+        <button type="button" role="tab" data-filter="pending">Pending <span class="admin-count"></span></button>
+        <button type="button" role="tab" data-filter="confirmed">Confirmed <span class="admin-count"></span></button>
+        <button type="button" role="tab" data-filter="cancelled">Cancelled <span class="admin-count"></span></button>
+        <button type="button" role="tab" data-filter="all">All <span class="admin-count"></span></button>
+        <button type="button" role="tab" data-filter="leads">Leads <span class="admin-count"></span></button>
+      </div>
+      <button type="button" id="admin-refresh" class="admin-button admin-button-quiet">Refresh</button>
+    </div>
+
+    <p id="admin-message" class="admin-message" role="status" aria-live="polite" hidden></p>
+    <div id="admin-list" class="admin-list"><p class="admin-muted">Loading&hellip;</p></div>
+  </main>
+
+  <script src="/static/admin.js"></script>
+</body>
+</html>

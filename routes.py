@@ -1,19 +1,21 @@
-import hmac
+import logging
 from datetime import date, datetime, time, timedelta, timezone
-from functools import wraps
 
 # Front-end imports
 from flask import Blueprint, current_app, jsonify, render_template, request
 
 # Local imports
 import geocoding
+from admin_auth import require_admin
+import calendar_sync
 from calendar_sync import try_sync_appointment
 from catalog import PORTFOLIO_PROJECTS, SERVICES
 from extensions import db
-from models import APPOINTMENT_STATUSES, APPOINTMENT_TRANSITIONS, Appointment, Lead
+from models import APPOINTMENT_STATUSES, APPOINTMENT_TRANSITIONS, Appointment, Lead, Notification
 from notifications import queue_notification
 
 bp = Blueprint("main", __name__)
+log = logging.getLogger(__name__)
 
 
 def _blank(value):
@@ -34,26 +36,6 @@ def _validation_error(missing=None, invalid=None):
     if missing:
         return jsonify({"error": "Missing required fields", "missing": missing}), 400
     return jsonify({"error": "Invalid fields", "invalid": invalid}), 400
-
-
-def require_admin_token(view):
-    """Placeholder auth for staff-only endpoints until the sponsor's auth exists.
-
-    Expects `Authorization: Bearer <ADMIN_API_TOKEN>`. If no token is
-    configured the endpoint is disabled rather than left open.
-    """
-
-    @wraps(view)
-    def wrapper(*args, **kwargs):
-        expected = current_app.config.get("ADMIN_API_TOKEN")
-        if not expected:
-            return jsonify({"error": "Admin API is not configured"}), 503
-        supplied = request.headers.get("Authorization", "").removeprefix("Bearer ")
-        if not hmac.compare_digest(supplied.encode(), expected.encode()):
-            return jsonify({"error": "Unauthorized"}), 401
-        return view(*args, **kwargs)
-
-    return wrapper
 
 
 @bp.route("/")
@@ -131,18 +113,37 @@ def contact():
     if invalid:
         return _validation_error(invalid=invalid)
 
-    db.session.add(
-        Lead(
-            name=payload["name"].strip(),
-            email=payload["email"].strip(),
-            phone=phone,
-            project_type=project_type,
-            message=payload["message"].strip(),
-        )
+    lead = Lead(
+        name=payload["name"].strip(),
+        email=payload["email"].strip(),
+        phone=phone,
+        project_type=project_type,
+        message=payload["message"].strip(),
     )
+    db.session.add(lead)
+    db.session.flush()  # assigns lead.id for the notification payload
+    owner_email = current_app.config.get("OWNER_EMAIL")
+    if owner_email:
+        queue_notification("email", owner_email, {
+            "template": "lead_received",
+            "lead_id": lead.id,
+            "client_name": lead.name,
+            "client_email": lead.email,
+            "client_phone": lead.phone,
+            "project_type": lead.project_type,
+            "message": lead.message,
+            "reply_to": lead.email,
+        }, lead=lead)
     db.session.commit()
 
     return jsonify({"message": "Thanks! We will contact you soon."}), 201
+
+
+@bp.route("/api/leads", methods=["GET"])
+@require_admin
+def list_leads():
+    leads = Lead.query.order_by(Lead.created_at.desc(), Lead.id.desc()).all()
+    return jsonify([lead.to_dict() for lead in leads])
 
 
 def _parse_requested_start(value):
@@ -235,7 +236,7 @@ def create_appointment():
 
 
 @bp.route("/api/appointments", methods=["GET"])
-@require_admin_token
+@require_admin
 def list_appointments():
     query = Appointment.query.order_by(Appointment.requested_start)
     status = request.args.get("status")
@@ -247,7 +248,7 @@ def list_appointments():
 
 
 @bp.route("/api/appointments/<int:appointment_id>", methods=["GET"])
-@require_admin_token
+@require_admin
 def get_appointment(appointment_id):
     appointment = db.session.get(Appointment, appointment_id)
     if appointment is None:
@@ -256,7 +257,7 @@ def get_appointment(appointment_id):
 
 
 @bp.route("/api/appointments/<int:appointment_id>", methods=["PATCH"])
-@require_admin_token
+@require_admin
 def update_appointment_status(appointment_id):
     appointment = db.session.get(Appointment, appointment_id)
     if appointment is None:
@@ -279,3 +280,34 @@ def update_appointment_status(appointment_id):
     try_sync_appointment(appointment)
 
     return jsonify(appointment.to_dict())
+
+
+@bp.route("/api/appointments/<int:appointment_id>", methods=["DELETE"])
+@require_admin
+def delete_appointment(appointment_id):
+    """Permanently remove an appointment, e.g. a test booking.
+
+    Sends no email. Its notifications (sent or queued) are removed with it,
+    and its Google Calendar event is deleted first; if that fails, nothing
+    is deleted so the event isn't left orphaned.
+    """
+    appointment = db.session.get(Appointment, appointment_id)
+    if appointment is None:
+        return jsonify({"error": "Appointment not found"}), 404
+
+    if appointment.google_event_id:
+        try:
+            client = calendar_sync.get_calendar_client()
+            if client is not None:
+                client.delete_event(appointment.google_event_id)
+        except Exception:
+            log.exception("Calendar event delete failed for appointment %s", appointment_id)
+            return (
+                jsonify({"error": "Couldn't remove the Google Calendar event, so the appointment was kept. Try again."}),
+                502,
+            )
+
+    Notification.query.filter_by(appointment_id=appointment_id).delete(synchronize_session=False)
+    db.session.delete(appointment)
+    db.session.commit()
+    return "", 204
