@@ -105,6 +105,10 @@ class AppTestCase(DatabaseTestCase):
             self.assertIn('before_image', project)
             self.assertIn('after_image', project)
 
+    def test_schedule_form_asks_for_job_site_address(self):
+        page = self.client.get('/schedule').get_data(as_text=True)
+        self.assertIn('name="address"', page)
+
     def test_schedule_page_uses_catalog_services(self):
         response = self.client.get('/schedule')
         self.assertEqual(response.status_code, 200)

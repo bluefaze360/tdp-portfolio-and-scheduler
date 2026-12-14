@@ -52,6 +52,7 @@ async function submitScheduleForm(event) {
     client_name: form.name.value.trim(),
     client_email: form.email.value.trim(),
     client_phone: form.phone.value.trim(),
+    address: form.address.value.trim(),
     project_type: form.project_type.value,
     requested_start: new Date(`${form.date.value}T${form.time.value}`).toISOString(),
     notes: form.notes.value.trim(),
