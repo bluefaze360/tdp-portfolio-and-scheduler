@@ -104,17 +104,23 @@ def dispatch_pending(limit=50):
 
 
 def run_dispatch_once(app):
-    """One background pass: send what's pending, never let an error escape."""
+    """One background pass: send what's pending and retry calendar syncs.
+
+    Never lets an error escape, so the background thread keeps running.
+    """
+    from calendar_sync import sync_pending_appointments
+
     with app.app_context():
-        try:
-            sent = dispatch_pending()
-            if sent:
-                log.info("Sent %d notification(s)", sent)
-        except Exception:
-            log.exception("Notification dispatch failed")
-            db.session.rollback()
-        finally:
-            db.session.remove()
+        for name, job in (("Notification dispatch", dispatch_pending),
+                          ("Calendar sync", sync_pending_appointments)):
+            try:
+                done = job()
+                if done:
+                    log.info("%s: %d item(s)", name, done)
+            except Exception:
+                log.exception("%s failed", name)
+                db.session.rollback()
+        db.session.remove()
 
 
 def start_dispatch_worker(app, interval):

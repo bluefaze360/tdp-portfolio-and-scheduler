@@ -61,6 +61,10 @@ def create_app(config=None):
         EMAIL_FROM=os.getenv("EMAIL_FROM"),
         BUSINESS_NAME=os.getenv("BUSINESS_NAME", "The Duck Painting"),
         BUSINESS_TIMEZONE=os.getenv("BUSINESS_TIMEZONE", "America/Los_Angeles"),
+        # Google Calendar (one-way). Unset either = no calendar sync.
+        GOOGLE_SERVICE_ACCOUNT_FILE=os.getenv("GOOGLE_SERVICE_ACCOUNT_FILE"),
+        GOOGLE_CALENDAR_ID=os.getenv("GOOGLE_CALENDAR_ID"),
+        APPOINTMENT_DURATION_MINUTES=int(os.getenv("APPOINTMENT_DURATION_MINUTES", "60")),
         # Seconds between background sends of pending notifications; 0 = off.
         NOTIFICATION_DISPATCH_INTERVAL=int(os.getenv("NOTIFICATION_DISPATCH_INTERVAL", "0")),
     )
@@ -128,6 +132,14 @@ def _register_cli(app):
         from notifications import dispatch_pending
 
         click.echo(f"Sent {dispatch_pending(limit)} notification(s).")
+
+    @app.cli.command("sync-calendar")
+    @click.option("--limit", default=50, show_default=True)
+    def sync_calendar(limit):
+        """Create/delete Google Calendar events for appointments out of sync."""
+        from calendar_sync import sync_pending_appointments
+
+        click.echo(f"Synced {sync_pending_appointments(limit)} appointment(s).")
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ from flask import Blueprint, current_app, jsonify, render_template, request
 
 # Local imports
 import geocoding
+from calendar_sync import try_sync_appointment
 from catalog import PORTFOLIO_PROJECTS, SERVICES
 from extensions import db
 from models import APPOINTMENT_STATUSES, APPOINTMENT_TRANSITIONS, Appointment, Lead
@@ -274,5 +275,7 @@ def update_appointment_status(appointment_id):
     appointment.status = new_status
     _queue_appointment_notifications(appointment, f"appointment_{new_status}")
     db.session.commit()
+    # After the commit, so a Calendar outage never blocks the status change.
+    try_sync_appointment(appointment)
 
     return jsonify(appointment.to_dict())

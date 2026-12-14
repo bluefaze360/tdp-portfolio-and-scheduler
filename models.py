@@ -94,6 +94,10 @@ class Appointment(db.Model):
     longitude = db.Column(db.Numeric(9, 6))
     geocoded_at = db.Column(db.DateTime(timezone=True))
 
+    # ID of this appointment's event on the business Google Calendar, set
+    # while the appointment is confirmed (see calendar_sync.py).
+    google_event_id = db.Column(db.Text)
+
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, server_default=db.func.now())
     updated_at = db.Column(
         db.DateTime(timezone=True),
@@ -120,6 +124,7 @@ class Appointment(db.Model):
             "latitude": _coord(self.latitude),
             "longitude": _coord(self.longitude),
             "geocoded_at": _iso(self.geocoded_at),
+            "google_event_id": self.google_event_id,
             "created_at": _iso(self.created_at),
             "updated_at": _iso(self.updated_at),
         }

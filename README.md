@@ -71,7 +71,10 @@ install it separately if you want to run the app with Gunicorn.
 | `EMAIL_FROM` | From address. Defaults to `SMTP_USERNAME` |
 | `BUSINESS_NAME` | Name used in emails. Default `The Duck Painting` |
 | `BUSINESS_TIMEZONE` | Time zone appointment times are shown in. Default `America/Los_Angeles` |
-| `NOTIFICATION_DISPATCH_INTERVAL` | Seconds between background sends of pending notifications. `0` (default) = off; use e.g. `60` in production |
+| `GOOGLE_SERVICE_ACCOUNT_FILE` | Path to the Google service account JSON key (on Render, a Secret File: `/etc/secrets/<name>.json`). Never commit it |
+| `GOOGLE_CALENDAR_ID` | Calendar to put confirmed appointments on (Google Calendar > Settings > Integrate calendar). Unset either = no calendar sync |
+| `APPOINTMENT_DURATION_MINUTES` | Length of calendar events. Default `60` |
+| `NOTIFICATION_DISPATCH_INTERVAL` | Seconds between background passes that send pending notifications and retry calendar syncs. `0` (default) = off; use e.g. `60` in production |
 
 ## Database migrations
 
@@ -88,6 +91,7 @@ flask --app app db migrate -m "message" # autogenerate a new one after changing 
 | `0002_appointments` | `appointments` table: client info, requested start, status, optional lead link |
 | `0003_notifications` | `notifications` table: outbound SMS/email queue and log |
 | `0004_appointment_location` | `address`, `latitude`, `longitude`, `geocoded_at` on `appointments` |
+| `0005_appointment_calendar_event` | `google_event_id` on `appointments` |
 
 ## API
 
@@ -98,9 +102,25 @@ flask --app app db migrate -m "message" # autogenerate a new one after changing 
 | POST | `/api/appointments` | – | Request an appointment; queues email (and SMS if a phone is given) |
 | GET | `/api/appointments?status=` | admin | List appointments |
 | GET | `/api/appointments/<id>` | admin | Get one appointment |
-| PATCH | `/api/appointments/<id>` | admin | `{"status": "confirmed"\|"cancelled"}`; queues a notification |
+| PATCH | `/api/appointments/<id>` | admin | `{"status": "confirmed"\|"cancelled"}`; queues a notification and creates/deletes the Google Calendar event |
 
 `requested_start` must be an ISO 8601 datetime with a timezone offset, in the future.
+
+## Google Calendar sync
+
+One-way: confirming an appointment creates an event on the business calendar,
+cancelling deletes it. The app never reads the calendar, so events added by
+hand do not block booking times.
+
+Setup:
+1. In Google Cloud, enable the **Google Calendar API** and create a
+   **service account**; download its JSON key.
+2. Share the business calendar with the service account's email address,
+   with **Make changes to events** permission.
+3. Set `GOOGLE_SERVICE_ACCOUNT_FILE` and `GOOGLE_CALENDAR_ID`.
+
+A Calendar error never blocks the status change. It is logged and retried by
+the background pass, or on demand with `flask --app app sync-calendar`.
 
 ## Stubs
 
