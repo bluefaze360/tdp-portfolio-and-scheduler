@@ -7,7 +7,7 @@ from flask import Blueprint, current_app, jsonify, render_template, request
 
 # Local imports
 import geocoding
-from catalog import SERVICES
+from catalog import PORTFOLIO_PROJECTS, SERVICES
 from extensions import db
 from models import APPOINTMENT_STATUSES, APPOINTMENT_TRANSITIONS, Appointment, Lead
 from notifications import queue_notification
@@ -68,6 +68,16 @@ def services():
 @bp.route("/schedule")
 def schedule_page():
     return render_template("schedule.html", services=SERVICES)
+
+
+@bp.route("/portfolio")
+def portfolio():
+    return render_template("portfolio.html")
+
+
+@bp.route("/api/portfolio")
+def portfolio_projects():
+    return jsonify(PORTFOLIO_PROJECTS)
 
 
 @bp.route("/api/schedule")

@@ -101,6 +101,9 @@ class AppTestCase(DatabaseTestCase):
         response = self.client.get('/api/portfolio')
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.get_json())
+        for project in response.get_json():
+            self.assertIn('before_image', project)
+            self.assertIn('after_image', project)
 
     def test_schedule_page_uses_catalog_services(self):
         response = self.client.get('/schedule')
