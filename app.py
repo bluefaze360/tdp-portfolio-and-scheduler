@@ -77,6 +77,12 @@ def create_app(config=None):
         GOOGLE_SERVICE_ACCOUNT_FILE=os.getenv("GOOGLE_SERVICE_ACCOUNT_FILE"),
         GOOGLE_CALENDAR_ID=os.getenv("GOOGLE_CALENDAR_ID"),
         APPOINTMENT_DURATION_MINUTES=int(os.getenv("APPOINTMENT_DURATION_MINUTES", "60")),
+        # Google Maps. The geocoding key stays on the server (address -> pin on
+        # booking); the embed key is sent to the dashboard for its map frames,
+        # so restrict it to your site's address. Unset = no pins / no maps.
+        GOOGLE_GEOCODING_API_KEY=os.getenv("GOOGLE_GEOCODING_API_KEY"),
+        GOOGLE_MAPS_EMBED_API_KEY=os.getenv("GOOGLE_MAPS_EMBED_API_KEY"),
+        GEOCODING_REGION=os.getenv("GEOCODING_REGION", "us"),
         # Seconds between background passes that send pending notifications and
         # retry calendar syncs. On by default (30s); 0 = off.
         NOTIFICATION_DISPATCH_INTERVAL=int(os.getenv("NOTIFICATION_DISPATCH_INTERVAL", "30")),
@@ -148,6 +154,35 @@ def _register_cli(app):
         from notifications import dispatch_pending
 
         click.echo(f"Sent {dispatch_pending(limit)} notification(s).")
+
+    @app.cli.command("geocode-appointments")
+    @click.option("--limit", default=100, show_default=True)
+    def geocode_appointments(limit):
+        """Look up map pins for appointments that have an address but no coordinates."""
+        from datetime import datetime, timezone
+
+        import geocoding
+        from models import Appointment
+
+        if not app.config.get("GOOGLE_GEOCODING_API_KEY"):
+            raise click.ClickException("GOOGLE_GEOCODING_API_KEY is not set.")
+        missing = (
+            Appointment.query.filter(Appointment.address.isnot(None), Appointment.latitude.is_(None))
+            .order_by(Appointment.id)
+            .limit(limit)
+            .all()
+        )
+        found = 0
+        for appointment in missing:
+            coords = geocoding.geocode(appointment.address)
+            if coords is None:
+                click.echo(f"#{appointment.id}: no match for {appointment.address!r}")
+                continue
+            appointment.latitude, appointment.longitude = coords
+            appointment.geocoded_at = datetime.now(timezone.utc)
+            db.session.commit()
+            found += 1
+        click.echo(f"Geocoded {found} of {len(missing)} appointment(s).")
 
     @app.cli.command("sync-calendar")
     @click.option("--limit", default=50, show_default=True)

@@ -88,7 +88,7 @@ class CreateAppointmentTestCase(DatabaseTestCase):
         self.assertEqual(response.get_json()['lead_id'], lead.id)
         self.assertEqual(len(lead.appointments), 1)
 
-    def test_geocoding_stub_leaves_coordinates_empty(self):
+    def test_no_coordinates_without_geocoding_key(self):
         body = self.post().get_json()
         self.assertEqual(body['address'], '123 Main St, Seattle, WA')
         self.assertIsNone(body['latitude'])

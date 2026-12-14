@@ -16,6 +16,9 @@ def make_app(**overrides):
         "AUTO_MIGRATE": False,
         # No background sender thread in tests; DispatchWorkerTestCase turns it on.
         "NOTIFICATION_DISPATCH_INTERVAL": 0,
+        # Never call Google from tests; geocoding tests mock the HTTP call.
+        "GOOGLE_GEOCODING_API_KEY": None,
+        "GOOGLE_MAPS_EMBED_API_KEY": None,
         "ADMIN_API_TOKEN": ADMIN_TOKEN,
         "SECRET_KEY": "test-secret-key",
         # The test client talks plain http.

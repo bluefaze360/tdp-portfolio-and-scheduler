@@ -7,6 +7,7 @@ const list = document.getElementById('admin-list');
 const message = document.getElementById('admin-message');
 const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
 const timeZone = app.dataset.timezone;
+const mapsKey = app.dataset.mapsKey;
 const FILTERS = ['pending', 'confirmed', 'cancelled', 'all', 'leads'];
 
 let appointments = [];
@@ -75,6 +76,10 @@ function detailRow(label, value, href) {
   if (href) {
     const link = el('a', null, value);
     link.href = href;
+    if (href.startsWith('https://')) {
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+    }
     dd.append(link);
   } else {
     dd.textContent = value;
@@ -88,6 +93,27 @@ function actionButton(label, className, handler) {
   button.type = 'button';
   button.addEventListener('click', handler);
   return button;
+}
+
+// Link that opens the job site in Google Maps (no key needed).
+function mapsLink(appt) {
+  const query = appt.latitude !== null ? `${appt.latitude},${appt.longitude}` : appt.address;
+  return query ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}` : null;
+}
+
+// Embedded map with a pin at the geocoded job site (Maps Embed API, free).
+function renderMap(appt) {
+  if (!mapsKey || appt.latitude === null || appt.longitude === null) return null;
+  const params = new URLSearchParams({ key: mapsKey, q: `${appt.latitude},${appt.longitude}`, zoom: '15' });
+  const frame = el('iframe', 'admin-map');
+  frame.src = `https://www.google.com/maps/embed/v1/place?${params}`;
+  frame.title = `Map of ${appt.address || 'the job site'}`;
+  frame.loading = 'lazy';
+  // The page sends no referrer cross-site; the map needs one so a key
+  // restricted to this site's address is accepted.
+  frame.referrerPolicy = 'strict-origin-when-cross-origin';
+  frame.allowFullscreen = true;
+  return frame;
 }
 
 function renderCard(appt) {
@@ -108,12 +134,19 @@ function renderCard(appt) {
   [
     detailRow('Email', appt.client_email, `mailto:${appt.client_email}`),
     detailRow('Phone', appt.client_phone, appt.client_phone ? `tel:${appt.client_phone}` : null),
-    detailRow('Address', appt.address),
+    detailRow('Address', appt.address, appt.address ? mapsLink(appt) : null),
     detailRow('Notes', appt.notes),
     detailRow('Booked', appt.created_at ? shortFormat.format(new Date(appt.created_at)) : null),
     detailRow('ID', `#${appt.id}`),
   ].forEach((row) => row && details.append(row));
-  card.append(details);
+  const map = renderMap(appt);
+  if (map) {
+    const body = el('div', 'admin-card-body has-map');
+    body.append(details, map);
+    card.append(body);
+  } else {
+    card.append(details);
+  }
 
   const actions = el('div', 'admin-actions');
   const who = `${appt.client_name}'s appointment on ${shortFormat.format(start)}`;

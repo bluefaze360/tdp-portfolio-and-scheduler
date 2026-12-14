@@ -430,3 +430,34 @@ footer {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+.admin-card-body.has-map {
+  display: grid;
+  gap: 0.8rem;
+  margin-bottom: 0.8rem;
+}
+
+.admin-card-body.has-map .admin-details {
+  margin: 0;
+  grid-template-columns: 1fr;
+  align-content: start;
+}
+
+.admin-map {
+  width: 100%;
+  height: 200px;
+  border: 0;
+  border-radius: 8px;
+  background: #e2e8f0;
+}
+
+@media (min-width: 720px) {
+  .admin-card-body.has-map {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .admin-map {
+    height: 100%;
+    min-height: 200px;
+  }
+}

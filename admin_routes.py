@@ -85,4 +85,5 @@ def dashboard():
         username=user.username,
         csrf_token=csrf_token(),
         business_timezone=current_app.config["BUSINESS_TIMEZONE"],
+        maps_embed_key=current_app.config.get("GOOGLE_MAPS_EMBED_API_KEY") or "",
     )

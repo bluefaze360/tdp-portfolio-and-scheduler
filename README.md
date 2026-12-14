@@ -76,6 +76,9 @@ install it separately if you want to run the app with Gunicorn.
 | `BUSINESS_TIMEZONE` | Time zone appointment times are shown in. Default `America/Los_Angeles` |
 | `GOOGLE_SERVICE_ACCOUNT_FILE` | Path to the Google service account JSON key (on Render, a Secret File: `/etc/secrets/<name>.json`). Never commit it |
 | `GOOGLE_CALENDAR_ID` | Calendar to put confirmed appointments on (Google Calendar > Settings > Integrate calendar). Unset either = no calendar sync |
+| `GOOGLE_GEOCODING_API_KEY` | Server-only key for the Geocoding API: turns a booking's address into a map pin, once, on submit. Unset = no pins |
+| `GOOGLE_MAPS_EMBED_API_KEY` | Key for the Maps Embed API (free), used by the map on each dashboard card. Visible in the page, so restrict it to your site's address. Unset = no maps |
+| `GEOCODING_REGION` | Country bias for geocoding results (default `us`) |
 | `APPOINTMENT_DURATION_MINUTES` | Length of calendar events. Default `60` |
 | `NOTIFICATION_DISPATCH_INTERVAL` | Seconds between background passes that send pending notifications and retry calendar syncs. Default `30`; `0` = off |
 
@@ -136,6 +139,28 @@ Protections: hashed passwords, single-use codes, a 15-minute lock after 5 failed
 no-index / no-cache / no-framing headers on admin pages. "admin" in the API table means a
 signed-in dashboard session *or* `Authorization: Bearer <ADMIN_API_TOKEN>`.
 
+## Job-site maps
+
+When an appointment with an address is booked, `geocoding.py` looks it up once with the Google
+Geocoding API and stores the latitude/longitude. The owner dashboard shows a map with a pin on
+each appointment's card using the Maps Embed API, which is free and doesn't geocode again. If
+geocoding fails, the booking still goes through; the card just shows no map.
+
+Use two keys from the same Google Cloud project:
+
+1. **Geocoding key** (`GOOGLE_GEOCODING_API_KEY`): API restriction = Geocoding API only. It
+   never leaves the server.
+2. **Embed key** (`GOOGLE_MAPS_EMBED_API_KEY`): API restriction = Maps Embed API only, and
+   application restriction = Websites, listing `https://<your-site>.onrender.com/*` (and
+   `http://localhost:5000/*` for local testing).
+
+The Geocoding API needs a billing account on the project; usage at this scale stays inside
+Google's monthly free allowance. To add pins to appointments booked before the key was set:
+
+```bash
+flask --app app geocode-appointments
+```
+
 ## Google Calendar sync
 
 One-way: confirming an appointment creates an event on the business calendar,
@@ -162,8 +187,6 @@ the background pass, or on demand with `flask --app app sync-calendar`.
   Render's free tier blocks outbound SMTP ports, so this needs a paid instance.
 - SMS is still stubbed: SMS notifications are queued but stay `pending` until
   a Twilio sender implements `NotificationSender` in `notifications.get_sender()`.
-- `geocoding.geocode()` currently returns `None`. Addresses are stored, but
-  geocoding and map coordinates are not implemented yet.
 
 ## Tests
 
