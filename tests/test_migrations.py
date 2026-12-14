@@ -14,7 +14,7 @@ from schema import upgrade_database
 
 from helpers import make_app
 
-HEAD = '0007_leads_created_at_tz'
+HEAD = '0008_appointment_geocode_quality'
 
 
 class MigrationTestCase(unittest.TestCase):
@@ -46,6 +46,11 @@ class MigrationTestCase(unittest.TestCase):
         self.assertTrue({'address', 'latitude', 'longitude', 'geocoded_at'} <= columns)
 
         self.assertIn('google_event_id', columns)
+
+        self.assertTrue({'geocoded_address', 'geocode_approximate'} <= columns)
+        flask_migrate.downgrade(revision='0007_leads_created_at_tz')
+        columns = {c['name'] for c in inspect(db.engine).get_columns('appointments')}
+        self.assertNotIn('geocode_approximate', columns)
 
         self.assertIn('admin_users', self.tables())
         flask_migrate.downgrade(revision='0005_appointment_calendar_event')

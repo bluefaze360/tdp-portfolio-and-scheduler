@@ -104,6 +104,10 @@ class Appointment(db.Model):
     latitude = db.Column(db.Numeric(9, 6))
     longitude = db.Column(db.Numeric(9, 6))
     geocoded_at = db.Column(db.DateTime(timezone=True))
+    # Google's cleaned-up address, and whether the pin is only approximate
+    # (see geocoding.GeocodeResult). Both are null until geocoded.
+    geocoded_address = db.Column(db.Text)
+    geocode_approximate = db.Column(db.Boolean)
 
     # ID of this appointment's event on the business Google Calendar, set
     # while the appointment is confirmed (see calendar_sync.py).
@@ -135,6 +139,8 @@ class Appointment(db.Model):
             "latitude": _coord(self.latitude),
             "longitude": _coord(self.longitude),
             "geocoded_at": _iso(self.geocoded_at),
+            "geocoded_address": self.geocoded_address,
+            "geocode_approximate": self.geocode_approximate,
             "google_event_id": self.google_event_id,
             "created_at": _iso(self.created_at),
             "updated_at": _iso(self.updated_at),

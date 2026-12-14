@@ -100,6 +100,7 @@ flask --app app db migrate -m "message" # autogenerate a new one after changing 
 | `0005_appointment_calendar_event` | `google_event_id` on `appointments` |
 | `0006_admin_users` | `admin_users` table for owner-dashboard logins |
 | `0007_leads_created_at_tz` | `leads.created_at` stores a time zone, like the other tables |
+| `0008_appointment_geocode_quality` | `geocoded_address` and `geocode_approximate` on `appointments` |
 
 ## API
 
@@ -160,6 +161,14 @@ Google's monthly free allowance. To add pins to appointments booked before the k
 ```bash
 flask --app app geocode-appointments
 ```
+
+Add `--all` to re-check every appointment, e.g. after this feature was added.
+
+The address is one free-text field; Google parses it, so no fixed format is required. The
+dashboard shows Google's cleaned-up version of the address when it differs from what the
+customer typed, and marks a pin **Approximate location** when Google matched only part of the
+address or could only place it at the center of a street, ZIP code, or city. Addresses are
+limited to 300 characters.
 
 ## Google Calendar sync
 

@@ -116,6 +116,35 @@ function renderMap(appt) {
   return frame;
 }
 
+// Compare addresses ignoring case, punctuation, spacing, and a trailing country.
+function sameAddress(a, b) {
+  const norm = (text) => (text || '').toLowerCase().replace(/,?\s*usa$/, '').replace(/[^a-z0-9]/g, '');
+  return norm(a) === norm(b);
+}
+
+// Notes under the address: Google's version of it, and how much to trust the pin.
+function addressCheckRow(appt) {
+  if (!appt.address) return null;
+  const notes = [];
+  if (appt.latitude === null) {
+    if (mapsKey) notes.push(el('span', 'admin-flag', 'Not found on the map. Check the address'));
+  } else {
+    if (appt.geocode_approximate) {
+      notes.push(el('span', 'admin-flag', 'Approximate location. Check the address'));
+    }
+    if (appt.geocoded_address && !sameAddress(appt.address, appt.geocoded_address)) {
+      notes.push(el('span', 'admin-geocoded', `Google: ${appt.geocoded_address}`));
+    }
+  }
+  if (notes.length === 0) return null;
+  const row = el('div', 'admin-detail');
+  row.append(el('dt', null, ''));
+  const dd = el('dd', 'admin-address-check');
+  dd.append(...notes);
+  row.append(dd);
+  return row;
+}
+
 function renderCard(appt) {
   const start = new Date(appt.requested_start);
   const card = el('article', `admin-card status-${appt.status}`);
@@ -135,6 +164,7 @@ function renderCard(appt) {
     detailRow('Email', appt.client_email, `mailto:${appt.client_email}`),
     detailRow('Phone', appt.client_phone, appt.client_phone ? `tel:${appt.client_phone}` : null),
     detailRow('Address', appt.address, appt.address ? mapsLink(appt) : null),
+    addressCheckRow(appt),
     detailRow('Notes', appt.notes),
     detailRow('Booked', appt.created_at ? shortFormat.format(new Date(appt.created_at)) : null),
     detailRow('ID', `#${appt.id}`),

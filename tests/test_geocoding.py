@@ -24,8 +24,15 @@ def google_response(status='OK', results=None, error_message=None):
     return response
 
 
-def found(location=SEATTLE):
-    return google_response(results=[{'geometry': {'location': location}}])
+def found(location=SEATTLE, location_type='ROOFTOP', partial_match=False,
+          formatted_address='123 Main St, Seattle, WA 98101, USA'):
+    result = {
+        'geometry': {'location': location, 'location_type': location_type},
+        'formatted_address': formatted_address,
+    }
+    if partial_match:
+        result['partial_match'] = True
+    return google_response(results=[result])
 
 
 class GeocodeTestCase(DatabaseTestCase):
@@ -33,7 +40,10 @@ class GeocodeTestCase(DatabaseTestCase):
 
     @patch('geocoding.requests.get', return_value=found())
     def test_returns_rounded_coordinates(self, mock_get):
-        self.assertEqual(geocoding.geocode(' 123 Main St, Seattle, WA '), (47.606209, -122.332071))
+        result = geocoding.geocode(' 123 Main St, Seattle, WA ')
+        self.assertEqual((result.latitude, result.longitude), (47.606209, -122.332071))
+        self.assertEqual(result.formatted_address, '123 Main St, Seattle, WA 98101, USA')
+        self.assertFalse(result.approximate)
         params = mock_get.call_args.kwargs['params']
         self.assertEqual(params['address'], '123 Main St, Seattle, WA')
         self.assertEqual(params['key'], 'test-key')
@@ -72,6 +82,30 @@ class GeocodeTestCase(DatabaseTestCase):
         body = self.client.post('/api/appointments', json=appointment_payload()).get_json()
         self.assertEqual((body['latitude'], body['longitude']), (47.606209, -122.332071))
         self.assertIsNotNone(body['geocoded_at'])
+        self.assertEqual(body['geocoded_address'], '123 Main St, Seattle, WA 98101, USA')
+        self.assertIs(body['geocode_approximate'], False)
+
+    def test_precision(self):
+        cases = {
+            'exact address': (found(location_type='ROOFTOP'), False),
+            'interpolated on the street': (found(location_type='RANGE_INTERPOLATED'), False),
+            'center of a street or ZIP': (found(location_type='GEOMETRIC_CENTER'), True),
+            'center of a city': (found(location_type='APPROXIMATE'), True),
+            'partial match (corrected typo)': (found(location_type='ROOFTOP', partial_match=True), True),
+        }
+        for name, (response, approximate) in cases.items():
+            with self.subTest(name), patch('geocoding.requests.get', return_value=response):
+                self.assertIs(geocoding.geocode('somewhere').approximate, approximate)
+
+    def test_address_length_limit(self):
+        with patch('geocoding.requests.get') as mock_get:
+            response = self.client.post('/api/appointments', json=appointment_payload(address='x' * 301))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('address', response.get_json()['invalid'])
+        mock_get.assert_not_called()
+        with patch('geocoding.requests.get', return_value=found()):
+            ok = self.client.post('/api/appointments', json=appointment_payload(address='x' * 300))
+        self.assertEqual(ok.status_code, 201)
 
     @patch('geocoding.requests.get', side_effect=requests.Timeout('slow'))
     def test_booking_succeeds_when_geocoding_fails(self, _):
@@ -104,6 +138,21 @@ class GeocodeCommandTestCase(DatabaseTestCase):
         self.assertIn(f'#{second}: no match', result.output)
         self.assertIsNotNone(db.session.get(Appointment, first).latitude)
         self.assertIsNone(db.session.get(Appointment, no_address).latitude)
+
+    def test_all_rechecks_existing_pins(self):
+        self.app.config['GOOGLE_GEOCODING_API_KEY'] = 'test-key'
+        appointment_id = self.add('Bothell')
+        with patch('geocoding.requests.get', return_value=found(location_type='ROOFTOP')):
+            self.app.test_cli_runner().invoke(args=['geocode-appointments'])
+        city_center = found(location_type='APPROXIMATE', formatted_address='Bothell, WA, USA')
+        with patch('geocoding.requests.get', return_value=city_center):
+            skipped = self.app.test_cli_runner().invoke(args=['geocode-appointments'])
+            redone = self.app.test_cli_runner().invoke(args=['geocode-appointments', '--all'])
+        self.assertIn('Geocoded 0 of 0', skipped.output)
+        self.assertIn('approximate -> Bothell, WA, USA', redone.output)
+        appointment = db.session.get(Appointment, appointment_id)
+        self.assertTrue(appointment.geocode_approximate)
+        self.assertEqual(appointment.geocoded_address, 'Bothell, WA, USA')
 
     def test_requires_key(self):
         result = self.app.test_cli_runner().invoke(args=['geocode-appointments'])

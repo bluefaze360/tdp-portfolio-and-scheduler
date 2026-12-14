@@ -461,3 +461,23 @@ footer {
     min-height: 200px;
   }
 }
+
+.admin-address-check {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.admin-flag {
+  justify-self: start;
+  padding: 0.1rem 0.5rem;
+  border-radius: 6px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.admin-geocoded {
+  color: #64748b;
+  font-size: 0.85rem;
+}

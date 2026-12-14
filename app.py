@@ -157,32 +157,32 @@ def _register_cli(app):
 
     @app.cli.command("geocode-appointments")
     @click.option("--limit", default=100, show_default=True)
-    def geocode_appointments(limit):
+    @click.option("--all", "redo_all", is_flag=True,
+                  help="Re-check every appointment with an address, not just ones without a pin.")
+    def geocode_appointments(limit, redo_all):
         """Look up map pins for appointments that have an address but no coordinates."""
-        from datetime import datetime, timezone
-
         import geocoding
         from models import Appointment
 
         if not app.config.get("GOOGLE_GEOCODING_API_KEY"):
             raise click.ClickException("GOOGLE_GEOCODING_API_KEY is not set.")
-        missing = (
-            Appointment.query.filter(Appointment.address.isnot(None), Appointment.latitude.is_(None))
-            .order_by(Appointment.id)
-            .limit(limit)
-            .all()
-        )
+        query = Appointment.query.filter(Appointment.address.isnot(None))
+        if not redo_all:
+            query = query.filter(Appointment.latitude.is_(None))
+        candidates = query.order_by(Appointment.id).limit(limit).all()
         found = 0
-        for appointment in missing:
-            coords = geocoding.geocode(appointment.address)
-            if coords is None:
+        for appointment in candidates:
+            result = geocoding.geocode(appointment.address)
+            if result is None:
+                # Keep any earlier pin rather than erasing it.
                 click.echo(f"#{appointment.id}: no match for {appointment.address!r}")
                 continue
-            appointment.latitude, appointment.longitude = coords
-            appointment.geocoded_at = datetime.now(timezone.utc)
+            geocoding.apply_geocode(appointment, result)
             db.session.commit()
             found += 1
-        click.echo(f"Geocoded {found} of {len(missing)} appointment(s).")
+            if result.approximate:
+                click.echo(f"#{appointment.id}: approximate -> {result.formatted_address}")
+        click.echo(f"Geocoded {found} of {len(candidates)} appointment(s).")
 
     @app.cli.command("sync-calendar")
     @click.option("--limit", default=50, show_default=True)

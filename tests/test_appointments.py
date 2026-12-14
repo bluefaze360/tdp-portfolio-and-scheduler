@@ -4,6 +4,7 @@ from unittest.mock import patch
 from extensions import db
 from models import Appointment, Lead, Notification
 
+from geocoding import GeocodeResult
 from helpers import ADMIN_HEADERS, DatabaseTestCase
 
 FUTURE = '2099-05-01T09:00:00-07:00'
@@ -95,13 +96,15 @@ class CreateAppointmentTestCase(DatabaseTestCase):
         self.assertIsNone(body['longitude'])
         self.assertIsNone(body['geocoded_at'])
 
-    @patch('geocoding.geocode', return_value=(47.606209, -122.332069))
+    @patch('geocoding.geocode', return_value=GeocodeResult(47.606209, -122.332069, '123 Main St, Seattle, WA 98101, USA', False))
     def test_geocoded_coordinates_are_stored(self, mock_geocode):
         body = self.post().get_json()
         mock_geocode.assert_called_once_with('123 Main St, Seattle, WA')
         self.assertEqual(body['latitude'], 47.606209)
         self.assertEqual(body['longitude'], -122.332069)
         self.assertIsNotNone(body['geocoded_at'])
+        self.assertEqual(body['geocoded_address'], '123 Main St, Seattle, WA 98101, USA')
+        self.assertIs(body['geocode_approximate'], False)
 
     @patch('geocoding.geocode')
     def test_geocoding_skipped_without_address(self, mock_geocode):

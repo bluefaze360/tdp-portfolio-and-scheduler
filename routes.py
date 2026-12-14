@@ -187,6 +187,8 @@ def create_appointment():
             optional[field] = _optional_str(payload, field)
         except ValueError as exc:
             invalid[field] = str(exc)
+    if optional.get("address") and len(optional["address"]) > geocoding.MAX_ADDRESS_LENGTH:
+        invalid["address"] = f"must be at most {geocoding.MAX_ADDRESS_LENGTH} characters"
 
     project_type = payload["project_type"].strip()
     if project_type not in SERVICES:
@@ -222,10 +224,9 @@ def create_appointment():
     )
 
     if appointment.address:
-        coords = geocoding.geocode(appointment.address)
-        if coords is not None:
-            appointment.latitude, appointment.longitude = coords
-            appointment.geocoded_at = datetime.now(timezone.utc)
+        result = geocoding.geocode(appointment.address)
+        if result is not None:
+            geocoding.apply_geocode(appointment, result)
 
     db.session.add(appointment)
     db.session.flush()  # assigns appointment.id for the notification payload
